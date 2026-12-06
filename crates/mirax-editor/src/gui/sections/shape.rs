@@ -1,4 +1,4 @@
-//! Seção "Mira": estilo (grade visual) e forma.
+//! Seção "Mira": estilo (grade visual), rotação e forma.
 
 use eframe::egui::{
     self, pos2, vec2, Align2, CursorIcon, FontId, Rect, RichText, Rounding, Sense, Stroke, Ui,
@@ -25,6 +25,8 @@ pub fn ui(ui: &mut Ui, c: &mut Crosshair, thumbs: &mut Thumbnails) {
     widgets::group(ui, "Estilo", None, |card| {
         card.full(|ui| style_grid(ui, c, thumbs));
     });
+
+    rotation_group(ui, c);
 
     if c.uses(Param::Image) {
         image_group(ui, c);
@@ -243,4 +245,24 @@ fn image_group(ui: &mut Ui, c: &mut Crosshair) {
             });
         },
     );
+}
+
+/// Rotação da mira (vale para todos os estilos, inclusive imagem).
+fn rotation_group(ui: &mut Ui, c: &mut Crosshair) {
+    let d = Crosshair::default();
+    widgets::group(ui, "Rotação", None, |card| {
+        card.slider(
+            "Ângulo",
+            &mut c.rotation,
+            SliderSpec::degrees(limits::ROTATION, d.rotation),
+        );
+        card.row("", |ui| {
+            for (label, delta) in [("−45°", -45.0), ("−1°", -1.0), ("+1°", 1.0), ("+45°", 45.0)]
+            {
+                if ui.small_button(label).clicked() {
+                    c.rotation = (c.rotation + delta).rem_euclid(360.0);
+                }
+            }
+        });
+    });
 }

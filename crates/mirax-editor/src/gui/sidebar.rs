@@ -20,7 +20,7 @@ impl Section {
         match self {
             Self::Mira => "Mira",
             Self::Cor => "Cor",
-            Self::Posicao => "Posição",
+            Self::Posicao => "Posição e tamanho",
             Self::Presets => "Presets",
             Self::Partilhar => "Partilhar",
             Self::Overlay => "Overlay",

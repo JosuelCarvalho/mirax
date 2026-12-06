@@ -1,4 +1,5 @@
-//! Seção "Posição": rotação, escala e deslocamento.
+//! Seção "Posição e tamanho": escala e deslocamento.
+//! (A rotação fica na seção "Mira", junto do estilo.)
 
 use eframe::egui::Ui;
 use mirax_domain::{limits, Crosshair, Offset};
@@ -8,25 +9,12 @@ use crate::gui::widgets::{self, SliderSpec};
 pub fn ui(ui: &mut Ui, c: &mut Crosshair) {
     widgets::page_header(
         ui,
-        "Posição",
-        "Gire, redimensione ou desloque a mira em relação ao centro da tela.",
+        "Posição e tamanho",
+        "Redimensione a mira ou desloque-a em relação ao centro da tela.",
     );
     let d = Crosshair::default();
 
-    widgets::group(ui, "Transformação", None, |card| {
-        card.slider(
-            "Rotação",
-            &mut c.rotation,
-            SliderSpec::degrees(limits::ROTATION, d.rotation),
-        );
-        card.row("", |ui| {
-            for (label, delta) in [("−45°", -45.0), ("−1°", -1.0), ("+1°", 1.0), ("+45°", 45.0)]
-            {
-                if ui.small_button(label).clicked() {
-                    c.rotation = (c.rotation + delta).rem_euclid(360.0);
-                }
-            }
-        });
+    widgets::group(ui, "Tamanho", None, |card| {
         card.slider(
             "Escala",
             &mut c.scale,

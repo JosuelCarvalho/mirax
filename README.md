@@ -30,7 +30,8 @@ Os dois conversam apenas por um arquivo: `~/.config/mirax/state.json`.
 - Ajuste fino de **espessura, comprimento, espaçamento (gap), raio, tamanho do ponto**.
 - **Ponto central** opcional, **contorno** (outline) com cor e espessura próprias.
 - **Cor** livre e **opacidade**.
-- **Rotação**, **escala** e **deslocamento** (offset X/Y) em relação ao centro.
+- **Rotação** (seção "Mira", junto do estilo), **escala** e **deslocamento**
+  (offset X/Y) em relação ao centro (seção "Posição e tamanho").
 - Ligar/desligar cada **braço** da cruz individualmente.
 - **Suavização** (antialias) opcional; sem ela as linhas ficam nítidas no pixel.
 - **Presets** embutidos + presets do usuário.
