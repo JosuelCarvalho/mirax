@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360">
+  <title>Mirax</title>
+  <defs>
+    <linearGradient id="mgrad" gradientUnits="userSpaceOnUse" x1="86.8" y1="46.8" x2="353.2" y2="313.2">
+      <stop offset="0" stop-color="#00F0FF"/>
+      <stop offset="0.5" stop-color="#8A5CFF"/>
+      <stop offset="1" stop-color="#FF2BD6"/>
+    </linearGradient>
+    <filter id="mglow" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="15.58" result="b2"/>
+      <feGaussianBlur in="SourceGraphic" stdDeviation="5.99" result="b1"/>
+      <feComponentTransfer in="b2" result="b2o"><feFuncA type="linear" slope="0.9"/></feComponentTransfer>
+      <feMerge>
+        <feMergeNode in="b2o"/>
+        <feMergeNode in="b1"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="mdotglow" x="-200%" y="-200%" width="500%" height="500%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="7.19" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <linearGradient id="wwgrad" gradientUnits="userSpaceOnUse" x1="423.2" y1="0" x2="1181.2" y2="0">
+      <stop offset="0" stop-color="#7DF9FF"/>
+      <stop offset="0.55" stop-color="#00F0FF"/>
+      <stop offset="1" stop-color="#8A5CFF"/>
+    </linearGradient>
+    <linearGradient id="wxgrad" gradientUnits="userSpaceOnUse" x1="1041.2" y1="105" x2="1181.2" y2="255">
+      <stop offset="0" stop-color="#00F0FF"/>
+      <stop offset="0.5" stop-color="#8A5CFF"/>
+      <stop offset="1" stop-color="#FF2BD6"/>
+    </linearGradient>
+    <filter id="wwglow" x="-20%" y="-50%" width="140%" height="200%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="16" result="b2"/>
+      <feGaussianBlur in="SourceGraphic" stdDeviation="5" result="b1"/>
+      <feMerge><feMergeNode in="b2"/><feMergeNode in="b1"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <g transform="translate(-61.94 0)">
+  <g fill="url(#mgrad)" filter="url(#mglow)"><polygon points="194.57,145.15 140.88,70.74 110.74,100.88 185.15,154.57"/><polygon points="254.85,154.57 329.26,100.88 299.12,70.74 245.43,145.15"/><polygon points="245.43,214.85 299.12,289.26 329.26,259.12 254.85,205.43"/><polygon points="185.15,205.43 110.74,259.12 140.88,289.26 194.57,214.85"/></g>
+  <g fill="none" stroke="url(#mgrad)" stroke-width="11.32" stroke-linecap="round" filter="url(#mglow)"><path d="M184.24 99.69A87.91 87.91 0 0 1 255.76 99.69"/><path d="M300.31 144.24A87.91 87.91 0 0 1 300.31 215.76"/><path d="M255.76 260.31A87.91 87.91 0 0 1 184.24 260.31"/><path d="M139.69 215.76A87.91 87.91 0 0 1 139.69 144.24"/></g>
+  <circle cx="220" cy="180" r="14.65" fill="#F2FEFF" filter="url(#mdotglow)"/>
+  <g transform="translate(54.2 0) skewX(-12)">
+    <g fill="none" stroke="url(#wwgrad)" stroke-width="30" stroke-linejoin="bevel" stroke-linecap="square" filter="url(#wwglow)">
+      <g fill="url(#wwgrad)"><polyline points="438.2,255 438.2,120 507.2,197 576.2,120 576.2,255" fill="none"/><polyline points="640.2,105 640.2,255" fill="none" stroke-linecap="butt"/><polyline points="704.2,255 704.2,120 802.2,120 802.2,187 704.2,187" fill="none"/><polygon points="743.2,202 779.2,202 821.2,255 785.2,255" stroke="none"/><polyline points="866.2,255 866.2,120 976.2,120 976.2,255" fill="none"/><rect x="881.2" y="181" width="80" height="30" stroke="none"/></g>
+    </g>
+    <g fill="url(#wxgrad)" filter="url(#wwglow)"><polygon points="1104.82,159.97 1056.75,85.02 1020.19,119.13 1091.66,172.25"/><polygon points="1130.74,172.25 1202.21,119.13 1165.65,85.02 1117.58,159.97"/><polygon points="1117.58,200.03 1165.65,274.98 1202.21,240.87 1130.74,187.75"/><polygon points="1091.66,187.75 1020.19,240.87 1056.75,274.98 1104.82,200.03"/></g>
+  </g>
+  <circle cx="1127.14" cy="180" r="14" fill="#F2FEFF" filter="url(#mdotglow)"/>
+  </g>
+</svg>

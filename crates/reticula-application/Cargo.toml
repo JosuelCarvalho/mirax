@@ -1,0 +1,10 @@
+[package]
+name = "reticula-application"
+description = "Casos de uso e portas (traits) da Retícula"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+reticula-domain.workspace = true
+thiserror.workspace = true

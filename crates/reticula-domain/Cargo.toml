@@ -1,0 +1,8 @@
+[package]
+name = "reticula-domain"
+description = "Entidades e regras de negócio puras da Retícula (sem dependências externas)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]

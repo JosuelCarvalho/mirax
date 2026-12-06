@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>Mirax (small)</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#121735"/>
+      <stop offset="1" stop-color="#05060F"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#8A5CFF" stop-opacity="0.30"/>
+      <stop offset="0.6" stop-color="#8A5CFF" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#8A5CFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#00F0FF" stop-opacity="0.55"/>
+      <stop offset="0.5" stop-color="#8A5CFF" stop-opacity="0.15"/>
+      <stop offset="1" stop-color="#FF2BD6" stop-opacity="0.55"/>
+    </linearGradient>
+    <clipPath id="clip"><path d="M128.8 16H383.2C475.7 16 496 36.3 496 128.8V383.2C496 475.7 475.7 496 383.2 496H128.8C36.3 496 16 475.7 16 383.2V128.8C16 36.3 36.3 16 128.8 16Z"/></clipPath>
+    <linearGradient id="mgrad" gradientUnits="userSpaceOnUse" x1="56" y1="56" x2="456" y2="456">
+      <stop offset="0" stop-color="#00F0FF"/>
+      <stop offset="0.5" stop-color="#8A5CFF"/>
+      <stop offset="1" stop-color="#FF2BD6"/>
+    </linearGradient>
+    <filter id="mglow" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="18.2" result="b2"/>
+      <feGaussianBlur in="SourceGraphic" stdDeviation="7" result="b1"/>
+      <feComponentTransfer in="b2" result="b2o"><feFuncA type="linear" slope="0.9"/></feComponentTransfer>
+      <feMerge>
+        <feMergeNode in="b2o"/>
+        <feMergeNode in="b1"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="mdotglow" x="-200%" y="-200%" width="500%" height="500%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="8.4" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <path d="M128.8 16H383.2C475.7 16 496 36.3 496 128.8V383.2C496 475.7 475.7 496 383.2 496H128.8C36.3 496 16 475.7 16 383.2V128.8C16 36.3 36.3 16 128.8 16Z" fill="url(#bg)"/>
+  <g clip-path="url(#clip)">
+    <circle cx="256" cy="256" r="250" fill="url(#halo)"/>
+  <g fill="url(#mgrad)" filter="url(#mglow)"><polygon points="229.13,203.67 144.28,79.22 79.22,144.28 203.67,229.13"/><polygon points="308.33,229.13 432.78,144.28 367.72,79.22 282.87,203.67"/><polygon points="282.87,308.33 367.72,432.78 432.78,367.72 308.33,282.87"/><polygon points="203.67,282.87 79.22,367.72 144.28,432.78 229.13,308.33"/></g>
+  <circle cx="256" cy="256" r="36" fill="#F2FEFF" filter="url(#mdotglow)"/>
+  </g>
+  <path d="M130.39 19H381.61C472.95 19 493 39.05 493 130.39V381.61C493 472.95 472.95 493 381.61 493H130.39C39.05 493 19 472.95 19 381.61V130.39C19 39.05 39.05 19 130.39 19Z" fill="none" stroke="url(#rim)" stroke-width="6"/>
+</svg>

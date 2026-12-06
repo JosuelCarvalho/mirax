@@ -1,0 +1,40 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/reticula-domain",
+    "crates/reticula-application",
+    "crates/reticula-infrastructure",
+    "crates/reticula-overlay",
+    "crates/reticula-editor",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.80"
+
+[workspace.dependencies]
+# Camadas internas
+reticula-domain = { path = "crates/reticula-domain" }
+reticula-application = { path = "crates/reticula-application" }
+reticula-infrastructure = { path = "crates/reticula-infrastructure" }
+
+# Externas
+thiserror = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+dirs = "5"
+tiny-skia = "0.11"
+# Sem a feature `xkbcommon` (o overlay não usa teclado) → dispensa libxkbcommon-dev.
+smithay-client-toolkit = { version = "0.19", default-features = false, features = ["calloop"] }
+eframe = "0.29"
+# Ícone na bandeja (StatusNotifierItem via D-Bus). API bloqueante + executor
+# `async-io` (sem tokio); zbus em Rust puro, sem libdbus.
+ksni = { version = "0.3.8", default-features = false, features = ["blocking", "async-io"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

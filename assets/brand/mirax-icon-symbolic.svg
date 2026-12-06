@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" color="#ffffff">
+  <title>Mirax (symbolic)</title>
+  <g fill="currentColor">
+    <polygon points="27.55,24.18 14.18,5.87 5.87,14.18 24.18,27.55"/><polygon points="39.82,27.55 58.13,14.18 49.82,5.87 36.45,24.18"/><polygon points="36.45,39.82 49.82,58.13 58.13,49.82 39.82,36.45"/><polygon points="24.18,36.45 5.87,49.82 14.18,58.13 27.55,39.82"/>
+    <circle cx="32" cy="32" r="4.2"/>
+  </g>
+</svg>

@@ -1,0 +1,10 @@
+//! Conteúdo do inspetor, uma seção por item da navegação lateral.
+//! Todas editam o estado em memória; a persistência e o histórico de
+//! desfazer ficam a cargo de `app.rs`, que compara o antes e o depois.
+
+pub mod color;
+pub mod overlay;
+pub mod position;
+pub mod presets;
+pub mod shape;
+pub mod share;

@@ -1,0 +1,379 @@
+# Arquitetura da Retícula
+
+A Retícula segue **Clean Architecture** em um workspace Cargo. Cada camada é
+um crate; o compilador garante a regra de dependência, porque um crate só
+enxerga aquilo que declara no seu `Cargo.toml`.
+
+## Camadas
+
+```mermaid
+flowchart TB
+    subgraph drivers["Drivers / raízes de composição"]
+        editor["reticula<br/>(crates/reticula-editor)<br/>egui/eframe + CLI"]
+        overlay["reticula-overlay<br/>(crates/reticula-overlay)<br/>Wayland layer-shell + bandeja (SNI)"]
+    end
+
+    subgraph infra["Infraestrutura (crates/reticula-infrastructure)"]
+        repos["JsonStateRepository<br/>JsonPresetRepository"]
+        codec["Base64ShareCodec"]
+        render["TinySkiaRenderer"]
+        proc["PidFileOverlayProcess<br/>DesktopFileAutostart<br/>FileChangeDetector<br/>ProcessEditorLauncher"]
+    end
+
+    subgraph app["Aplicação (crates/reticula-application)"]
+        uc["Casos de uso<br/>EditCrosshair · ToggleVisibility · ManagePresets<br/>ShareCrosshair · ControlOverlay · OpenEditor"]
+        ports["Portas (traits)<br/>StateRepository · PresetRepository · ShareCodec<br/>OverlayProcess · Autostart · CrosshairRenderer<br/>EditorLauncher"]
+    end
+
+    subgraph domain["Domínio (crates/reticula-domain)"]
+        ent["Crosshair · AppState · Preset<br/>Rgb · Shape · Geometry<br/>ShapeStrategy por estilo"]
+    end
+
+    editor --> infra
+    editor --> app
+    overlay --> infra
+    overlay --> app
+    infra -. implementa .-> ports
+    infra --> domain
+    uc --> ports
+    app --> domain
+```
+
+| Camada          | Crate                     | Conhece                        | Dependências externas                  |
+|-----------------|---------------------------|--------------------------------|----------------------------------------|
+| Domínio         | `reticula-domain`         | nada                           | nenhuma                                |
+| Aplicação       | `reticula-application`    | domínio                        | `thiserror`                            |
+| Infraestrutura  | `reticula-infrastructure` | domínio, aplicação             | `serde`, `serde_json`, `base64`, `dirs`, `tiny-skia` |
+| Overlay         | `reticula-overlay`        | todas                          | `smithay-client-toolkit`, `ksni`       |
+| Editor + CLI    | `reticula-editor` (bin `reticula`) | todas                 | `eframe`                               |
+
+### Regra de dependência
+
+> As dependências de código apontam **sempre para dentro**.
+
+- O **domínio** não sabe que existem arquivos, Wayland, GUI ou JSON.
+- A **aplicação** descreve o que precisa do mundo externo como *portas*
+  (traits em `reticula-application/src/ports.rs`) e nunca importa infraestrutura.
+- A **infraestrutura** implementa as portas.
+- Só os **binários** (raízes de composição) conhecem as implementações
+  concretas e as conectam aos casos de uso.
+
+## SOLID no código
+
+### S — Responsabilidade única
+
+Cada caso de uso é uma `struct` com uma única razão para mudar
+(`reticula-application/src/use_cases/`):
+
+| Caso de uso         | Responsabilidade                                     | Portas                              |
+|---------------------|------------------------------------------------------|-------------------------------------|
+| `EditCrosshair`     | ler e gravar a mira ativa (`current`, `commit`, `apply`) | `StateRepository`               |
+| `ToggleVisibility`  | mostrar/ocultar/alternar (`execute(Visibility)`)     | `StateRepository`                   |
+| `ManagePresets`     | listar, salvar e apagar presets                      | `PresetRepository`                  |
+| `ShareCrosshair`    | exportar/importar códigos `RET1-…`                   | `ShareCodec`                        |
+| `ControlOverlay`    | iniciar/parar o overlay e o autostart                | `OverlayProcess`, `Autostart`       |
+| `OpenEditor`        | abrir o editor (instância única, pela bandeja)       | `EditorLauncher`                    |
+
+No domínio vale o mesmo: `Crosshair::sanitized` é o único lugar que impõe os
+limites (`crosshair::limits`); `Geometry::build` é o único que transforma a mira
+em formas; o renderizador só rasteriza `Shape`s.
+
+### O — Aberto/Fechado
+
+A geometria de cada estilo é uma **estratégia** (`reticula-domain/src/geometry.rs`):
+
+```rust
+pub trait ShapeStrategy {
+    fn shapes(&self, d: &Dimensions) -> Vec<Shape>;
+    fn base_rotation(&self) -> f32 { 0.0 }
+}
+```
+
+O renderizador (`TinySkiaRenderer`) só conhece `Shape` (`Rect`, `Disc`, `Ring`,
+`Polyline`), então um estilo novo não exige mudança na infraestrutura nem nas
+estratégias existentes. Estilos parecidos reaproveitam estratégias
+parametrizadas: `T` e `X` são `CrossStrategy` com outros parâmetros; `Triangle`
+e `Diamond` são `PolygonStrategy { sides, start_deg }`.
+
+**Como adicionar um estilo em 3 passos** (ex.: hexágono):
+
+1. **`style.rs`** — adicione a variante `CrosshairStyle::Hexagon`, inclua-a em
+   `ALL` e dê um `id()` estável (`"hexagon"`), um `label()` (`"Hexágono"`) e
+   os parâmetros que ela usa em `uses()` (ex.: `Param::Radius`).
+2. **`geometry.rs`** — implemente (ou reaproveite) uma estratégia e registre-a
+   em `strategy_for`:
+   ```rust
+   S::Hexagon => Box::new(PolygonStrategy { sides: 6, start_deg: -90.0 }),
+   ```
+3. **Teste** — o teste `every_style_builds` já percorre `CrosshairStyle::ALL`;
+   acrescente um teste específico da forma se ela tiver regras próprias.
+
+Persistência, códigos de partilha, renderizador e editor passam a suportar o
+estilo automaticamente (o editor lista `CrosshairStyle::ALL` e mostra só os
+controles para os quais `uses()` retorna `true`).
+
+### L — Substituição de Liskov
+
+Os testes dos casos de uso usam *fakes* em memória
+(`reticula-application/src/use_cases/fakes.rs`): `InMemoryState` implementa
+`StateRepository` e `InMemoryPresets` implementa `PresetRepository`. Os casos
+de uso se comportam igual com o fake ou com `JsonStateRepository` — qualquer
+implementação que respeite o contrato da porta pode substituir outra, sem
+`if` especial no chamador.
+
+### I — Segregação de Interfaces
+
+As portas são pequenas e focadas (1 a 3 métodos). O overlay só precisa de
+`StateRepository` + `CrosshairRenderer`; ele não depende de presets, códigos
+de partilha ou autostart. `OverlayProcess` e `Autostart` são traits separadas,
+mesmo sendo usadas juntas por `ControlOverlay`, porque mudam por motivos
+diferentes (pid-file vs. arquivo `.desktop`).
+
+### D — Inversão de Dependência
+
+Os casos de uso recebem as portas como `Arc<dyn Porta>`:
+
+```rust
+pub struct EditCrosshair {
+    repo: Arc<dyn StateRepository>,
+}
+
+impl EditCrosshair {
+    pub fn new(repo: Arc<dyn StateRepository>) -> Self { /* … */ }
+}
+```
+
+Quem escolhe a implementação concreta é a **raiz de composição** de cada
+binário — `crates/reticula-editor/src/composition.rs` (`Services::build`) e o
+`main.rs` de `reticula-overlay`. Trecho do editor:
+
+```rust
+let paths = AppPaths::from_env();
+let state_repo: Arc<dyn StateRepository> =
+    Arc::new(JsonStateRepository::new(paths.state_file.clone()));
+let process: Arc<dyn OverlayProcess> =
+    Arc::new(PidFileOverlayProcess::new(paths.pid_file.clone(), overlay_bin.clone()));
+let autostart: Arc<dyn Autostart> =
+    Arc::new(DesktopFileAutostart::new(paths.autostart_file.clone(), overlay_bin));
+
+Services {
+    edit: Arc::new(EditCrosshair::new(state_repo.clone())),
+    visibility: Arc::new(ToggleVisibility::new(state_repo)),
+    overlay: Arc::new(ControlOverlay::new(process, autostart)),
+    // … presets, share, renderer
+}
+```
+
+A CLI e a GUI recebem apenas `Services` (casos de uso + `Arc<dyn CrosshairRenderer>`).
+
+Nenhum tipo de infraestrutura aparece fora dessas raízes.
+
+## Fluxo de dados
+
+Editor e overlay são processos independentes e **só se comunicam pelo arquivo
+`~/.config/reticula/state.json`**.
+
+```mermaid
+sequenceDiagram
+    participant U as Usuário
+    participant E as reticula (editor/CLI)
+    participant F as ~/.config/reticula/state.json
+    participant O as reticula-overlay
+
+    U->>E: altera a mira / `reticula toggle`
+    E->>E: EditCrosshair.commit / ToggleVisibility.execute
+    E->>F: JsonStateRepository.save (escrita atômica: .tmp + rename)
+    loop a cada 150 ms
+        O->>F: FileChangeDetector verifica mtime/tamanho
+    end
+    O->>F: JsonStateRepository.load (se mudou)
+    O->>O: Crosshair.sanitized → Geometry.build → TinySkiaRenderer.render
+    O->>O: desenha o frame na superfície layer-shell (frame transparente do mesmo tamanho se oculta)
+```
+
+1. O editor (ou a CLI) chama um caso de uso, que grava o `AppState` pela porta
+   `StateRepository`.
+2. `JsonStateRepository` serializa um `StateDto` e grava de forma **atômica**
+   (arquivo temporário no mesmo diretório + `rename`), então o overlay nunca lê
+   um JSON pela metade.
+3. O overlay verifica o arquivo a cada **150 ms** com `FileChangeDetector`;
+   ao detectar mudança, recarrega, sanitiza, gera a geometria e rasteriza.
+   Se `overlay.visible` for `false`, o overlay **não** remove o buffer: desenha
+   um frame totalmente transparente do mesmo tamanho (`Frame::transparent`),
+   mantendo a superfície mapeada e com o mesmo tamanho — mostrar de novo é
+   só trocar o conteúdo.
+4. A superfície do overlay é `Layer::Overlay`, centralizada, sem foco de
+   teclado e com região de entrada vazia (click-through).
+
+### Ciclo de vida do overlay
+
+O processo do overlay é controlado por um **pid-file** em
+`$XDG_RUNTIME_DIR/reticula-overlay.pid` (`PidFileOverlayProcess` no editor,
+`PidFile` no overlay), e o autostart é um arquivo
+`~/.config/autostart/reticula-overlay.desktop` (`DesktopFileAutostart`).
+
+- **Início** (`reticula start`, ou ao abrir o editor): se não houver overlay
+  vivo, o binário `reticula-overlay` é lançado; ele adquire o pid-file e
+  recusa uma segunda instância.
+- **Parada** (`reticula stop`):
+  1. `PidFileOverlayProcess::stop` **apaga o pid-file**;
+  2. o overlay percebe a ausência do arquivo no mesmo timer de **150 ms** e
+     encerra de forma limpa (destrói a superfície e sai do laço de eventos);
+  3. o editor aguarda até **~1 s**; só se o processo ainda estiver vivo envia
+     **SIGTERM** (`kill`).
+- Ao sair por qualquer motivo, o guard do pid-file no overlay remove o arquivo.
+
+Assim a parada normal não depende de sinais nem de IPC: o próprio sistema de
+arquivos é o canal, como no resto do fluxo.
+
+### Ícone na bandeja (overlay)
+
+O overlay é o processo de longa duração, então é ele que "mora na bandeja":
+o usuário fecha o editor e a mira continua, com um ícone StatusNotifierItem
+(D-Bus, crate `ksni` com a API bloqueante e o executor `async-io`, sem tokio).
+No COSMIC o ícone aparece na área de status do painel (canto superior
+direito, por padrão).
+
+- `crates/reticula-overlay/src/tray/` é um *driver* independente de Wayland e
+  do controlador: conhece só casos de uso (`TrayServices`: `EditCrosshair`,
+  `ToggleVisibility`, `ManagePresets`, `OpenEditor`, `CrosshairRenderer`).
+  - `menu.rs` — modelo puro do menu (testado): "Esconder/Mostrar mira",
+    separador, "Abrir editor", "Presets ▸" (embutidos + do usuário, com o
+    atual marcado), separador, "Sair";
+  - `icon.rs` — rasteriza a mira atual (recorte + ajuste a 32/64 px) e
+    converte RGBA pré-multiplicado → ARGB32 em ordem de rede, sem
+    pré-multiplicação; esmaecido quando a mira está oculta. Sem pixels
+    visíveis, usa o ícone `reticula` do tema.
+- Cliques: esquerdo abre o editor; do meio alterna a mira; direito abre o menu.
+- As ações apenas gravam o estado pelos casos de uso; o overlay aplica no
+  próximo tique de 150 ms, como para o editor. Quando o `OverlayController`
+  detecta uma mudança efetiva, avisa seus `StateObserver`s; o `TrayNotifier`
+  (um `mpsc::Sender`) envia o estado a uma thread que atualiza a bandeja
+  (marca e ícone) — o laço Wayland nunca bloqueia.
+- "Abrir editor" usa a porta `EditorLauncher`; `ProcessEditorLauncher` lança
+  `reticula` (ao lado do executável atual, senão no `PATH`) desacoplado
+  (`process_group(0)`, stdio nulo, recolhido numa thread) e não faz nada se já
+  houver um processo com `comm` exatamente `reticula` em `/proc`.
+- "Sair" liga uma flag lida pelo timer do laço: o overlay sai limpo (o guard
+  do pid-file remove o arquivo) e o ícone é removido do barramento.
+- Sem barramento de sessão ou sem host SNI, o overlay registra um aviso e
+  segue sem bandeja.
+
+## Formato de persistência
+
+Arquivos em `~/.config/reticula/`:
+
+- `state.json` — mira ativa + estado do overlay (`StateDto`);
+- `presets.json` — presets do usuário (`PresetsDto`). Os presets embutidos
+  vêm de `reticula_domain::builtin_presets()` e não são gravados.
+
+Exemplo de `state.json` (valores padrão):
+
+```json
+{
+  "version": 1,
+  "crosshair": {
+    "style": "cross",
+    "color": "#00ffff",
+    "opacity": 1.0,
+    "thickness": 2.0,
+    "length": 6.0,
+    "gap": 3.0,
+    "dot_size": 3.0,
+    "radius": 10.0,
+    "center_dot": false,
+    "outline": {
+      "enabled": true,
+      "thickness": 1.0,
+      "color": "#000000"
+    },
+    "rotation": 0.0,
+    "scale": 1.0,
+    "offset_x": 0,
+    "offset_y": 0,
+    "arms": {
+      "top": true,
+      "bottom": true,
+      "left": true,
+      "right": true
+    },
+    "antialias": false
+  },
+  "overlay": {
+    "visible": true
+  }
+}
+```
+
+Regras:
+
+- `style` usa o identificador estável de `CrosshairStyle::id()`:
+  `cross`, `t`, `x`, `dot`, `circle`, `chevron`, `triangle`, `square`,
+  `diamond`, `brackets`, `image`.
+- Cores em `#rrggbb`.
+- `image_path` só aparece quando definido (estilo `image`).
+- **Campos ausentes recebem o valor padrão** (`#[serde(default)]`), então um
+  arquivo antigo continua válido quando novos campos são adicionados.
+- Valores inválidos (estilo desconhecido, cor malformada, números fora da
+  faixa) são corrigidos na conversão DTO → domínio por `Crosshair::sanitized`.
+
+`presets.json`:
+
+```json
+{
+  "version": 1,
+  "presets": [
+    { "name": "Minha mira", "crosshair": { "style": "dot", "color": "#00ff00" } }
+  ]
+}
+```
+
+**Código de partilha**: `RET1-` + `CrosshairDto` em JSON codificado em Base64
+URL-safe sem padding. O `image_path` nunca é exportado (é um caminho local).
+
+## Registro de decisões
+
+### Por que Rust?
+
+- O overlay fica aberto durante horas ao lado de um jogo: precisa de baixo uso
+  de CPU/memória e nenhuma pausa de GC.
+- Ecossistema maduro para Wayland nativo (`smithay-client-toolkit`),
+  rasterização em CPU (`tiny-skia`) e GUI imediata (`egui`).
+- O sistema de crates torna a regra de dependência da Clean Architecture
+  **verificada pelo compilador**.
+- Um único binário estático por programa, fácil de instalar em `~/.local/bin`.
+
+### Por que `wlr-layer-shell` em vez de um overlay X11?
+
+- O alvo é COSMIC/Wayland. Uma janela X11 (via XWayland) "sempre no topo" não
+  tem garantia de ficar acima de janelas Wayland nem de janelas em tela cheia,
+  e o compositor pode dar foco a ela.
+- O `layer-shell` é o protocolo feito para isso: a camada `Overlay` fica acima
+  de todas as janelas, a superfície pode recusar foco de teclado e ter região
+  de entrada vazia (click-through), e o posicionamento é responsabilidade do
+  compositor.
+- Desvantagem aceita: GNOME/Mutter não implementa o protocolo.
+
+### Por que *polling* de arquivo em vez de IPC?
+
+- O estado já precisa ser persistido (a mira deve voltar após reiniciar); usar
+  o mesmo arquivo como canal elimina um segundo protocolo.
+- Editor, CLI e overlay ficam **totalmente desacoplados**: qualquer um pode
+  iniciar ou morrer sem quebrar os outros; não há socket para limpar nem
+  handshake de versão.
+- Um `stat` a cada 150 ms é custo desprezível, e a latência (≤150 ms) é
+  imperceptível para edição de mira e para o atalho de mostrar/ocultar.
+- Escritas atômicas (`.tmp` + `rename`) evitam leituras parciais sem locks.
+- `inotify` foi descartado para evitar dependências extras e casos de borda
+  (editores que substituem o arquivo, diretório recriado).
+
+### Por que DTOs mantêm o `serde` fora do domínio?
+
+- O domínio fica sem dependências externas e testável isoladamente.
+- O formato em disco pode evoluir (renomear campos, `version`, valores padrão)
+  sem tocar nas entidades.
+- A conversão DTO → domínio é o ponto natural para **validar** dados vindos de
+  fora (arquivo editado à mão, código de partilha de terceiros), sempre via
+  `Crosshair::sanitized`.
+- O mesmo `CrosshairDto` serve à persistência e aos códigos de partilha, com
+  uma única fonte de verdade para o formato.

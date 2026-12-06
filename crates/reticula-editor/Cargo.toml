@@ -1,0 +1,17 @@
+[package]
+name = "reticula-editor"
+description = "Editor gráfico e linha de comando da Retícula"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "reticula"
+path = "src/main.rs"
+
+[dependencies]
+reticula-domain.workspace = true
+reticula-application.workspace = true
+reticula-infrastructure.workspace = true
+eframe.workspace = true
