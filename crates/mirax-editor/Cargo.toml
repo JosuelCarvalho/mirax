@@ -1,0 +1,17 @@
+[package]
+name = "mirax-editor"
+description = "Editor gráfico e linha de comando do Mirax"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "mirax"
+path = "src/main.rs"
+
+[dependencies]
+mirax-domain.workspace = true
+mirax-application.workspace = true
+mirax-infrastructure.workspace = true
+eframe.workspace = true

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Mirax
+GenericName=Mira em overlay
+Comment=Mira (crosshair) configurável sobre qualquer janela no Wayland
+Exec=mirax
+Icon=mirax
+Terminal=false
+Categories=Utility;
+Keywords=crosshair;mira;overlay;jogo;game;retícula;reticula;
+StartupNotify=true
+StartupWMClass=mirax

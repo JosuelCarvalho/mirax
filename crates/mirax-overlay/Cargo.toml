@@ -1,0 +1,21 @@
+[package]
+name = "mirax-overlay"
+description = "Overlay Wayland (wlr-layer-shell) que desenha a mira do Mirax no centro da tela"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "mirax-overlay"
+path = "src/main.rs"
+
+[dependencies]
+mirax-domain.workspace = true
+mirax-application.workspace = true
+mirax-infrastructure.workspace = true
+# Usamos os reexports do sctk (wayland-client, calloop, calloop-wayland-source)
+# para garantir versões alinhadas. Observação: as features padrão do sctk
+# incluem `xkbcommon`, que exige `libxkbcommon-dev` + pkg-config na compilação.
+smithay-client-toolkit.workspace = true
+# Ícone na bandeja do sistema (módulo `tray`).
+ksni.workspace = true

@@ -1,0 +1,15 @@
+[package]
+name = "mirax-infrastructure"
+description = "Adaptadores concretos das portas do Mirax (arquivos, renderização, processos)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+mirax-domain.workspace = true
+mirax-application.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+base64.workspace = true
+dirs.workspace = true
+tiny-skia.workspace = true

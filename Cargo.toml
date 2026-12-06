@@ -1,11 +1,11 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/reticula-domain",
-    "crates/reticula-application",
-    "crates/reticula-infrastructure",
-    "crates/reticula-overlay",
-    "crates/reticula-editor",
+    "crates/mirax-domain",
+    "crates/mirax-application",
+    "crates/mirax-infrastructure",
+    "crates/mirax-overlay",
+    "crates/mirax-editor",
 ]
 
 [workspace.package]
@@ -16,9 +16,9 @@ rust-version = "1.80"
 
 [workspace.dependencies]
 # Camadas internas
-reticula-domain = { path = "crates/reticula-domain" }
-reticula-application = { path = "crates/reticula-application" }
-reticula-infrastructure = { path = "crates/reticula-infrastructure" }
+mirax-domain = { path = "crates/mirax-domain" }
+mirax-application = { path = "crates/mirax-application" }
+mirax-infrastructure = { path = "crates/mirax-infrastructure" }
 
 # Externas
 thiserror = "1"
