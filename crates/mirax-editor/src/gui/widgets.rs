@@ -433,6 +433,8 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, options: &[(T,
         .collect();
     let total = widths.iter().sum::<f32>() + 4.0;
 
+    // Id próprio por controle: vários segmentados podem dividir o mesmo `ui`.
+    let base_id = ui.next_auto_id();
     let (outer, _) = ui.allocate_exact_size(vec2(total, height + 4.0), Sense::hover());
     ui.painter()
         .rect_filled(outer, Rounding::same(8.0), theme::FIELD);
@@ -441,7 +443,7 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, options: &[(T,
     for (i, (option, _)) in options.iter().enumerate() {
         let rect = Rect::from_min_size(pos2(x, outer.top() + 2.0), vec2(widths[i], height));
         x += widths[i];
-        let id = ui.id().with(("segmento", i));
+        let id = base_id.with(("segmento", i));
         let response = ui
             .interact(rect, id, Sense::click())
             .on_hover_cursor(CursorIcon::PointingHand);

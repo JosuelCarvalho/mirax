@@ -20,7 +20,7 @@ const PRIVACY_NOTE: &str = "O Mirax só consulta a página pública de versões 
                             no GitHub — nenhum dado seu é enviado.";
 
 /// Limite de texto das notas mostrado no cartão.
-const NOTES_MAX_CHARS: usize = 1500;
+const NOTES_MAX_CHARS: usize = 600;
 
 #[derive(Debug, Clone)]
 enum Phase {
@@ -352,35 +352,54 @@ fn status(ui: &mut Ui, icon: &str, color: egui::Color32, text: &str) {
     });
 }
 
-/// Notas da versão (texto da release), num quadro rolável e compacto.
+/// Notas da versão (texto da release) num quadro discreto, com o Markdown
+/// mais comum simplificado (títulos e listas).
 fn notes(ui: &mut Ui, text: &str) {
-    let text = text.trim();
+    let text = plain_notes(text);
     if text.is_empty() {
         return;
     }
-    let shown: String = text.chars().take(NOTES_MAX_CHARS).collect();
-    let shown = if shown.len() < text.len() {
-        format!("{shown}…")
-    } else {
-        shown
-    };
     egui::Frame::none()
         .fill(theme::FIELD)
         .rounding(6.0)
         .inner_margin(egui::Margin::same(10.0))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            egui::ScrollArea::vertical()
-                .max_height(160.0)
-                .auto_shrink([false, true])
-                .show(ui, |ui| {
-                    ui.label(
-                        RichText::new(shown)
-                            .size(theme::SIZE_SMALL)
-                            .color(theme::TEXT_SECONDARY),
-                    );
-                });
+            ui.label(
+                RichText::new(text)
+                    .size(theme::SIZE_SMALL)
+                    .color(theme::TEXT_SECONDARY),
+            );
         });
+}
+
+/// Markdown → texto simples, limitado a [`NOTES_MAX_CHARS`].
+fn plain_notes(text: &str) -> String {
+    let lines: Vec<String> = text
+        .trim()
+        .lines()
+        .map(|l| {
+            let t = l.trim_end();
+            if let Some(rest) = t.trim_start().strip_prefix('#') {
+                rest.trim_start_matches('#').trim().to_owned()
+            } else if let Some(rest) = t
+                .trim_start()
+                .strip_prefix("- ")
+                .or(t.trim_start().strip_prefix("* "))
+            {
+                format!("• {}", rest.replace("**", ""))
+            } else {
+                t.replace("**", "")
+            }
+        })
+        .collect();
+    let joined = lines.join("\n");
+    if joined.chars().count() > NOTES_MAX_CHARS {
+        let cut: String = joined.chars().take(NOTES_MAX_CHARS).collect();
+        format!("{cut}…")
+    } else {
+        joined
+    }
 }
 
 /// Traduz erros técnicos comuns em frases simples.
@@ -399,7 +418,16 @@ fn friendly(error: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::friendly;
+    use super::{friendly, plain_notes};
+
+    #[test]
+    fn notes_drop_markdown_markers() {
+        assert_eq!(
+            plain_notes("## Novidades\n\n- Um\n* **Dois**"),
+            "Novidades\n\n• Um\n• Dois"
+        );
+        assert!(plain_notes(&"a".repeat(700)).ends_with('…'));
+    }
 
     #[test]
     fn friendly_messages_hide_jargon() {

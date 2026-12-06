@@ -303,9 +303,8 @@ impl PreviewPanel {
     /// "Escolher imagem…".
     fn captures_bar(&mut self, ui: &mut Ui) {
         let shots = self.screenshots.clone().unwrap_or_default();
-        if shots.is_empty() {
-            widgets::helper(ui, EMPTY_SHOTS);
-        } else {
+        // Sem capturas: o aviso aparece no centro da prévia.
+        if !shots.is_empty() {
             egui::ScrollArea::horizontal()
                 .id_salt("capturas")
                 .max_height(THUMB_SIZE.y + 8.0)
