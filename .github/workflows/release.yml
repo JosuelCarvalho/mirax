@@ -1,0 +1,106 @@
+name: Release
+
+# Publica uma GitHub Release com:
+#   mirax-<versão>-x86_64-linux.tar.gz   (scripts/package.sh)
+#   mirax_<versão>-1_amd64.deb           (cargo deb -p mirax-editor)
+#   SHA256SUMS
+# Esses nomes são um contrato com o atualizador do app: não renomeie.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag a publicar (ex.: v0.1.0). Precisa existir no repositório."
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release:
+    name: Compilar, testar e publicar
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Versão da tag = versão do Cargo.toml
+        run: |
+          version="$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version *= *"\([^"]*\)".*/\1/p}' Cargo.toml | head -n1)"
+          echo "Cargo.toml: $version — tag: $TAG"
+          [ "v$version" = "$TAG" ] || { echo "::error::a tag $TAG não corresponde à versão $version do Cargo.toml"; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Formatação
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Testes
+        run: cargo test --workspace --locked
+
+      - name: Instalar cargo-deb
+        run: cargo install cargo-deb --locked
+
+      - name: Pacote .deb
+        run: cargo deb -p mirax-editor --locked
+
+      - name: Pacote .tar.gz + SHA256SUMS
+        run: ./scripts/package.sh
+
+      - name: Conferir artefatos
+        run: |
+          cd dist
+          ls -l
+          test -f "mirax-$VERSION-x86_64-linux.tar.gz"
+          test -f "mirax_${VERSION}-1_amd64.deb"
+          sha256sum -c SHA256SUMS
+
+      - name: Publicar a release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cat > notes.md <<NOTES
+          ## Instalação
+
+          **Debian, Ubuntu, Pop!_OS e derivados (recomendado):**
+
+          \`\`\`sh
+          sudo apt install ./mirax_${VERSION}-1_amd64.deb
+          \`\`\`
+
+          **Qualquer distribuição (sem sudo, em ~/.local):**
+
+          \`\`\`sh
+          sha256sum -c --ignore-missing SHA256SUMS
+          tar xzf mirax-${VERSION}-x86_64-linux.tar.gz
+          cd mirax-${VERSION}-x86_64-linux && ./install.sh
+          \`\`\`
+
+          Requer um compositor Wayland com \`wlr-layer-shell\` (COSMIC, KDE Plasma, Sway, Hyprland…). GNOME não é suportado.
+          Detalhes no [CHANGELOG](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/CHANGELOG.md).
+          NOTES
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Mirax $TAG" \
+            --notes-file notes.md \
+            --generate-notes \
+            --verify-tag \
+            dist/mirax-"$VERSION"-x86_64-linux.tar.gz \
+            dist/mirax_"$VERSION"-1_amd64.deb \
+            dist/SHA256SUMS

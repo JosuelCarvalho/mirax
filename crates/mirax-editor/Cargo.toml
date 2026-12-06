@@ -1,6 +1,6 @@
 [package]
 name = "mirax-editor"
-description = "Editor gráfico e linha de comando do Mirax"
+description = "Mira (crosshair) em overlay para Wayland — editor gráfico e linha de comando do Mirax"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -15,3 +15,40 @@ mirax-domain.workspace = true
 mirax-application.workspace = true
 mirax-infrastructure.workspace = true
 eframe.workspace = true
+
+# Pacote .deb (cargo-deb): `cargo deb -p mirax-editor`.
+# Caminhos de origem relativos a este crate; `target/release/` é especial
+# (o cargo-deb o troca pelo diretório real e compila o que faltar, inclusive
+# o binário do crate mirax-overlay).
+[package.metadata.deb]
+name = "mirax"
+maintainer = "JosuelCarvalho <315783484+JosuelCarvalho@users.noreply.github.com>"
+copyright = "2026 JosuelCarvalho (https://github.com/JosuelCarvalho)"
+license-file = ["../../LICENSE", "0"]
+extended-description = """\
+Mirax desenha uma mira (crosshair) configurável no centro da tela, acima de \
+qualquer janela, usando o protocolo wlr-layer-shell (COSMIC, KDE Plasma, Sway, \
+Hyprland). Inclui o editor gráfico/CLI (mirax) e o overlay com ícone na \
+bandeja (mirax-overlay). Não funciona no GNOME."""
+# $auto cobre o que é ligado dinamicamente; Wayland, xkbcommon e EGL são
+# carregados em tempo de execução (dlopen) pelo editor.
+depends = "$auto, libwayland-client0, libxkbcommon0, libegl1"
+section = "games"
+priority = "optional"
+assets = [
+    ["target/release/mirax", "usr/bin/", "755"],
+    ["target/release/mirax-overlay", "usr/bin/", "755"],
+    ["../../assets/mirax.desktop", "usr/share/applications/", "644"],
+    ["../../assets/brand/mirax-icon.svg", "usr/share/icons/hicolor/scalable/apps/mirax.svg", "644"],
+    ["../../assets/brand/mirax-icon-symbolic.svg", "usr/share/icons/hicolor/symbolic/apps/mirax-symbolic.svg", "644"],
+    ["../../assets/brand/png/mirax-icon-16.png", "usr/share/icons/hicolor/16x16/apps/mirax.png", "644"],
+    ["../../assets/brand/png/mirax-icon-24.png", "usr/share/icons/hicolor/24x24/apps/mirax.png", "644"],
+    ["../../assets/brand/png/mirax-icon-32.png", "usr/share/icons/hicolor/32x32/apps/mirax.png", "644"],
+    ["../../assets/brand/png/mirax-icon-48.png", "usr/share/icons/hicolor/48x48/apps/mirax.png", "644"],
+    ["../../assets/brand/png/mirax-icon-64.png", "usr/share/icons/hicolor/64x64/apps/mirax.png", "644"],
+    ["../../assets/brand/png/mirax-icon-128.png", "usr/share/icons/hicolor/128x128/apps/mirax.png", "644"],
+    ["../../assets/brand/png/mirax-icon-256.png", "usr/share/icons/hicolor/256x256/apps/mirax.png", "644"],
+    ["../../README.md", "usr/share/doc/mirax/README.md", "644"],
+    ["../../CHANGELOG.md", "usr/share/doc/mirax/CHANGELOG.md", "644"],
+    ["../../LICENSE", "usr/share/doc/mirax/LICENSE", "644"],
+]
