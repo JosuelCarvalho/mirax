@@ -16,6 +16,7 @@ pub mod process;
 mod procfs;
 pub mod renderer;
 pub mod screenshots;
+pub mod session_env;
 pub mod share_codec;
 pub mod state_json;
 pub mod update;

@@ -41,7 +41,7 @@ use mirax_application::{
 };
 use mirax_domain::{AppState, Version};
 use mirax_infrastructure::{
-    legacy, AppPaths, FileChangeDetector, GitHubReleaseSource, JsonPresetRepository,
+    legacy, session_env, AppPaths, FileChangeDetector, GitHubReleaseSource, JsonPresetRepository,
     JsonStateRepository, JsonUpdatePrefsRepository, PidFile, ProcessEditorLauncher, SelfUpdater,
     SystemClock, TinySkiaRenderer, XdgLinkOpener,
 };
@@ -54,6 +54,18 @@ use wayland::{Tick, WaylandError};
 const POLL_INTERVAL: Duration = Duration::from_millis(150);
 
 fn main() -> ExitCode {
+    // Antes de qualquer thread (bandeja) ou conexão Wayland — set_var é
+    // seguro com o processo ainda single-thread. Iniciado por uma unidade
+    // systemd do COSMIC, o ambiente pode não ter WAYLAND_DISPLAY; o valor
+    // recuperado também é herdado pelo editor aberto pela bandeja.
+    if session_env::ensure_wayland_display() == session_env::WaylandEnv::NotFound {
+        eprintln!(
+            "mirax-overlay: nenhuma sessão Wayland encontrada (WAYLAND_DISPLAY \
+             não definido e nenhum socket wayland-N em $XDG_RUNTIME_DIR)"
+        );
+        return ExitCode::FAILURE;
+    }
+
     let paths = AppPaths::from_env();
     // Configuração do nome antigo (Retícula), se for a primeira execução.
     legacy::migrate_from_reticula_or_warn(&paths, "mirax-overlay");

@@ -53,7 +53,8 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             ca-certificates curl git build-essential pkg-config dpkg-dev file xz-utils
-          ldd --version | head -n1
+          # Sem pipe: `ldd --version | head` morre com SIGPIPE (141) sob pipefail.
+          getconf GNU_LIBC_VERSION
 
       - uses: actions/checkout@v4
         with:
@@ -83,7 +84,7 @@ jobs:
       - name: Versão da tag = versão do Cargo.toml
         id: version
         run: |
-          version="$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version *= *"\([^"]*\)".*/\1/p}' Cargo.toml | head -n1)"
+          version="$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version *= *"\([^"]*\)".*/\1/p}' Cargo.toml | sed -n 1p)"
           echo "Cargo.toml: $version — tag: $TAG"
           [ "v$version" = "$TAG" ] || { echo "::error::a tag $TAG não corresponde à versão $version do Cargo.toml"; exit 1; }
           echo "VERSION=$version" >> "$GITHUB_ENV"

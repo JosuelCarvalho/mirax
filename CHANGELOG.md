@@ -12,6 +12,9 @@ e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
   distribuições com glibc ≥ 2.35 (Ubuntu 22.04+, Debian 12+, Pop!\_OS 22.04+,
   Linux Mint 21+…). O `.deb` da 0.1.0 exigia `libc6 (>= 2.43)` e não instalava
   nessas versões; o `.tar.gz` também não rodava nelas.
+- O Mirax agora abre pelo menu de aplicativos mesmo quando a sessão não
+  exporta `WAYLAND_DISPLAY` (o COSMIC inicia o app como unidade do systemd):
+  o editor e o overlay localizam o socket `wayland-N` em `$XDG_RUNTIME_DIR`.
 
 ## [0.1.0] - 2026-12-06
 

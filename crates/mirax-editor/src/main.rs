@@ -9,6 +9,7 @@ use std::process::ExitCode;
 
 use mirax_application::{AppError, Visibility};
 use mirax_domain::AppState;
+use mirax_infrastructure::session_env::{self, WaylandEnv};
 
 use composition::Services;
 
@@ -81,6 +82,11 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
 }
 
 fn main() -> ExitCode {
+    // Primeira coisa do processo, ainda com uma única thread (set_var é
+    // seguro aqui): pelo menu do COSMIC o app pode iniciar sem WAYLAND_DISPLAY.
+    // O valor recuperado é herdado pelo overlay que o editor iniciar.
+    let wayland = session_env::ensure_wayland_display();
+
     let args: Vec<String> = std::env::args().skip(1).collect();
     let command = match parse_args(&args) {
         Ok(c) => c,
@@ -96,7 +102,7 @@ fn main() -> ExitCode {
             println!("mirax {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
-        Command::Gui => run_gui(Services::from_env()),
+        Command::Gui => run_gui(Services::from_env(), &wayland),
         other => match run_cli(&Services::from_env(), other) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => fail(&e.to_string()),
@@ -143,7 +149,7 @@ fn run_cli(services: &Services, command: Command) -> Result<(), AppError> {
     Ok(())
 }
 
-fn run_gui(services: Services) -> ExitCode {
+fn run_gui(services: Services, wayland: &WaylandEnv) -> ExitCode {
     // O editor só faz sentido com o overlay ativo: as mudanças aparecem ao vivo.
     let startup_error = services
         .overlay
@@ -156,6 +162,12 @@ fn run_gui(services: Services) -> ExitCode {
 
     match gui::run(services, startup_error) {
         Ok(()) => ExitCode::SUCCESS,
+        Err(e) if *wayland == WaylandEnv::NotFound => fail(&format!(
+            "falha ao abrir a interface gráfica: nenhuma sessão Wayland foi \
+             encontrada (WAYLAND_DISPLAY não definido e nenhum socket \
+             wayland-N em $XDG_RUNTIME_DIR). Abra o Mirax de dentro de uma \
+             sessão gráfica Wayland. Detalhes: {e}"
+        )),
         Err(e) => fail(&format!("falha ao abrir a interface gráfica: {e}")),
     }
 }
