@@ -1,6 +1,6 @@
-# Arquitetura da Retícula
+# Arquitetura do Mirax
 
-A Retícula segue **Clean Architecture** em um workspace Cargo. Cada camada é
+O Mirax segue **Clean Architecture** em um workspace Cargo. Cada camada é
 um crate; o compilador garante a regra de dependência, porque um crate só
 enxerga aquilo que declara no seu `Cargo.toml`.
 
@@ -9,23 +9,23 @@ enxerga aquilo que declara no seu `Cargo.toml`.
 ```mermaid
 flowchart TB
     subgraph drivers["Drivers / raízes de composição"]
-        editor["reticula<br/>(crates/reticula-editor)<br/>egui/eframe + CLI"]
-        overlay["reticula-overlay<br/>(crates/reticula-overlay)<br/>Wayland layer-shell + bandeja (SNI)"]
+        editor["mirax<br/>(crates/mirax-editor)<br/>egui/eframe + CLI"]
+        overlay["mirax-overlay<br/>(crates/mirax-overlay)<br/>Wayland layer-shell + bandeja (SNI)"]
     end
 
-    subgraph infra["Infraestrutura (crates/reticula-infrastructure)"]
+    subgraph infra["Infraestrutura (crates/mirax-infrastructure)"]
         repos["JsonStateRepository<br/>JsonPresetRepository"]
         codec["Base64ShareCodec"]
         render["TinySkiaRenderer"]
         proc["PidFileOverlayProcess<br/>DesktopFileAutostart<br/>FileChangeDetector<br/>ProcessEditorLauncher"]
     end
 
-    subgraph app["Aplicação (crates/reticula-application)"]
+    subgraph app["Aplicação (crates/mirax-application)"]
         uc["Casos de uso<br/>EditCrosshair · ToggleVisibility · ManagePresets<br/>ShareCrosshair · ControlOverlay · OpenEditor"]
         ports["Portas (traits)<br/>StateRepository · PresetRepository · ShareCodec<br/>OverlayProcess · Autostart · CrosshairRenderer<br/>EditorLauncher"]
     end
 
-    subgraph domain["Domínio (crates/reticula-domain)"]
+    subgraph domain["Domínio (crates/mirax-domain)"]
         ent["Crosshair · AppState · Preset<br/>Rgb · Shape · Geometry<br/>ShapeStrategy por estilo"]
     end
 
@@ -39,13 +39,13 @@ flowchart TB
     app --> domain
 ```
 
-| Camada          | Crate                     | Conhece                        | Dependências externas                  |
-|-----------------|---------------------------|--------------------------------|----------------------------------------|
-| Domínio         | `reticula-domain`         | nada                           | nenhuma                                |
-| Aplicação       | `reticula-application`    | domínio                        | `thiserror`                            |
-| Infraestrutura  | `reticula-infrastructure` | domínio, aplicação             | `serde`, `serde_json`, `base64`, `dirs`, `tiny-skia` |
-| Overlay         | `reticula-overlay`        | todas                          | `smithay-client-toolkit`, `ksni`       |
-| Editor + CLI    | `reticula-editor` (bin `reticula`) | todas                 | `eframe`                               |
+| Camada          | Crate                                | Conhece            | Dependências externas                                |
+|-----------------|--------------------------------------|--------------------|------------------------------------------------------|
+| Domínio         | `mirax-domain`                       | nada               | nenhuma                                              |
+| Aplicação       | `mirax-application`                  | domínio            | `thiserror`                                          |
+| Infraestrutura  | `mirax-infrastructure`               | domínio, aplicação | `serde`, `serde_json`, `base64`, `dirs`, `tiny-skia` |
+| Overlay         | `mirax-overlay` (bin `mirax-overlay`)| todas              | `smithay-client-toolkit`, `ksni`                     |
+| Editor + CLI    | `mirax-editor` (bin `mirax`)         | todas              | `eframe`                                             |
 
 ### Regra de dependência
 
@@ -53,7 +53,7 @@ flowchart TB
 
 - O **domínio** não sabe que existem arquivos, Wayland, GUI ou JSON.
 - A **aplicação** descreve o que precisa do mundo externo como *portas*
-  (traits em `reticula-application/src/ports.rs`) e nunca importa infraestrutura.
+  (traits em `mirax-application/src/ports.rs`) e nunca importa infraestrutura.
 - A **infraestrutura** implementa as portas.
 - Só os **binários** (raízes de composição) conhecem as implementações
   concretas e as conectam aos casos de uso.
@@ -63,14 +63,14 @@ flowchart TB
 ### S — Responsabilidade única
 
 Cada caso de uso é uma `struct` com uma única razão para mudar
-(`reticula-application/src/use_cases/`):
+(`mirax-application/src/use_cases/`):
 
 | Caso de uso         | Responsabilidade                                     | Portas                              |
 |---------------------|------------------------------------------------------|-------------------------------------|
 | `EditCrosshair`     | ler e gravar a mira ativa (`current`, `commit`, `apply`) | `StateRepository`               |
 | `ToggleVisibility`  | mostrar/ocultar/alternar (`execute(Visibility)`)     | `StateRepository`                   |
 | `ManagePresets`     | listar, salvar e apagar presets                      | `PresetRepository`                  |
-| `ShareCrosshair`    | exportar/importar códigos `RET1-…`                   | `ShareCodec`                        |
+| `ShareCrosshair`    | exportar/importar códigos `MRX1-…`                   | `ShareCodec`                        |
 | `ControlOverlay`    | iniciar/parar o overlay e o autostart                | `OverlayProcess`, `Autostart`       |
 | `OpenEditor`        | abrir o editor (instância única, pela bandeja)       | `EditorLauncher`                    |
 
@@ -80,7 +80,7 @@ em formas; o renderizador só rasteriza `Shape`s.
 
 ### O — Aberto/Fechado
 
-A geometria de cada estilo é uma **estratégia** (`reticula-domain/src/geometry.rs`):
+A geometria de cada estilo é uma **estratégia** (`mirax-domain/src/geometry.rs`):
 
 ```rust
 pub trait ShapeStrategy {
@@ -115,7 +115,7 @@ controles para os quais `uses()` retorna `true`).
 ### L — Substituição de Liskov
 
 Os testes dos casos de uso usam *fakes* em memória
-(`reticula-application/src/use_cases/fakes.rs`): `InMemoryState` implementa
+(`mirax-application/src/use_cases/fakes.rs`): `InMemoryState` implementa
 `StateRepository` e `InMemoryPresets` implementa `PresetRepository`. Os casos
 de uso se comportam igual com o fake ou com `JsonStateRepository` — qualquer
 implementação que respeite o contrato da porta pode substituir outra, sem
@@ -144,8 +144,8 @@ impl EditCrosshair {
 ```
 
 Quem escolhe a implementação concreta é a **raiz de composição** de cada
-binário — `crates/reticula-editor/src/composition.rs` (`Services::build`) e o
-`main.rs` de `reticula-overlay`. Trecho do editor:
+binário — `crates/mirax-editor/src/composition.rs` (`Services::build`) e o
+`main.rs` de `mirax-overlay`. Trecho do editor:
 
 ```rust
 let paths = AppPaths::from_env();
@@ -171,16 +171,16 @@ Nenhum tipo de infraestrutura aparece fora dessas raízes.
 ## Fluxo de dados
 
 Editor e overlay são processos independentes e **só se comunicam pelo arquivo
-`~/.config/reticula/state.json`**.
+`~/.config/mirax/state.json`**.
 
 ```mermaid
 sequenceDiagram
     participant U as Usuário
-    participant E as reticula (editor/CLI)
-    participant F as ~/.config/reticula/state.json
-    participant O as reticula-overlay
+    participant E as mirax (editor/CLI)
+    participant F as ~/.config/mirax/state.json
+    participant O as mirax-overlay
 
-    U->>E: altera a mira / `reticula toggle`
+    U->>E: altera a mira / `mirax toggle`
     E->>E: EditCrosshair.commit / ToggleVisibility.execute
     E->>F: JsonStateRepository.save (escrita atômica: .tmp + rename)
     loop a cada 150 ms
@@ -208,14 +208,14 @@ sequenceDiagram
 ### Ciclo de vida do overlay
 
 O processo do overlay é controlado por um **pid-file** em
-`$XDG_RUNTIME_DIR/reticula-overlay.pid` (`PidFileOverlayProcess` no editor,
+`$XDG_RUNTIME_DIR/mirax-overlay.pid` (`PidFileOverlayProcess` no editor,
 `PidFile` no overlay), e o autostart é um arquivo
-`~/.config/autostart/reticula-overlay.desktop` (`DesktopFileAutostart`).
+`~/.config/autostart/mirax-overlay.desktop` (`DesktopFileAutostart`).
 
-- **Início** (`reticula start`, ou ao abrir o editor): se não houver overlay
-  vivo, o binário `reticula-overlay` é lançado; ele adquire o pid-file e
+- **Início** (`mirax start`, ou ao abrir o editor): se não houver overlay
+  vivo, o binário `mirax-overlay` é lançado; ele adquire o pid-file e
   recusa uma segunda instância.
-- **Parada** (`reticula stop`):
+- **Parada** (`mirax stop`):
   1. `PidFileOverlayProcess::stop` **apaga o pid-file**;
   2. o overlay percebe a ausência do arquivo no mesmo timer de **150 ms** e
      encerra de forma limpa (destrói a superfície e sai do laço de eventos);
@@ -234,7 +234,7 @@ o usuário fecha o editor e a mira continua, com um ícone StatusNotifierItem
 No COSMIC o ícone aparece na área de status do painel (canto superior
 direito, por padrão).
 
-- `crates/reticula-overlay/src/tray/` é um *driver* independente de Wayland e
+- `crates/mirax-overlay/src/tray/` é um *driver* independente de Wayland e
   do controlador: conhece só casos de uso (`TrayServices`: `EditCrosshair`,
   `ToggleVisibility`, `ManagePresets`, `OpenEditor`, `CrosshairRenderer`).
   - `menu.rs` — modelo puro do menu (testado): "Esconder/Mostrar mira",
@@ -243,7 +243,7 @@ direito, por padrão).
   - `icon.rs` — rasteriza a mira atual (recorte + ajuste a 32/64 px) e
     converte RGBA pré-multiplicado → ARGB32 em ordem de rede, sem
     pré-multiplicação; esmaecido quando a mira está oculta. Sem pixels
-    visíveis, usa o ícone `reticula` do tema.
+    visíveis, usa o ícone `mirax-symbolic` do tema.
 - Cliques: esquerdo abre o editor; do meio alterna a mira; direito abre o menu.
 - As ações apenas gravam o estado pelos casos de uso; o overlay aplica no
   próximo tique de 150 ms, como para o editor. Quando o `OverlayController`
@@ -251,9 +251,9 @@ direito, por padrão).
   (um `mpsc::Sender`) envia o estado a uma thread que atualiza a bandeja
   (marca e ícone) — o laço Wayland nunca bloqueia.
 - "Abrir editor" usa a porta `EditorLauncher`; `ProcessEditorLauncher` lança
-  `reticula` (ao lado do executável atual, senão no `PATH`) desacoplado
+  `mirax` (ao lado do executável atual, senão no `PATH`) desacoplado
   (`process_group(0)`, stdio nulo, recolhido numa thread) e não faz nada se já
-  houver um processo com `comm` exatamente `reticula` em `/proc`.
+  houver um processo com `comm` exatamente `mirax` em `/proc`.
 - "Sair" liga uma flag lida pelo timer do laço: o overlay sai limpo (o guard
   do pid-file remove o arquivo) e o ícone é removido do barramento.
 - Sem barramento de sessão ou sem host SNI, o overlay registra um aviso e
@@ -261,11 +261,11 @@ direito, por padrão).
 
 ## Formato de persistência
 
-Arquivos em `~/.config/reticula/`:
+Arquivos em `~/.config/mirax/`:
 
 - `state.json` — mira ativa + estado do overlay (`StateDto`);
 - `presets.json` — presets do usuário (`PresetsDto`). Os presets embutidos
-  vêm de `reticula_domain::builtin_presets()` e não são gravados.
+  vêm de `mirax_domain::builtin_presets()` e não são gravados.
 
 Exemplo de `state.json` (valores padrão):
 
@@ -328,8 +328,18 @@ Regras:
 }
 ```
 
-**Código de partilha**: `RET1-` + `CrosshairDto` em JSON codificado em Base64
+**Código de partilha**: `MRX1-` + `CrosshairDto` em JSON codificado em Base64
 URL-safe sem padding. O `image_path` nunca é exportado (é um caminho local).
+Na importação também é aceito o prefixo legado `RET1-` (códigos gerados quando
+o projeto se chamava "Retícula"); o conteúdo é o mesmo.
+
+### Migração do nome antigo
+
+Até a troca de nome, a configuração ficava em `~/.config/reticula/`.
+`mirax_infrastructure::legacy::migrate_from_reticula` roda nas duas raízes de
+composição (editor/CLI e overlay): se `~/.config/mirax/state.json` ainda não
+existir, copia `state.json` e `presets.json` do diretório antigo (sem
+sobrescrever nada e sem alterar nem apagar o diretório antigo).
 
 ## Registro de decisões
 
@@ -377,3 +387,19 @@ URL-safe sem padding. O `image_path` nunca é exportado (é um caminho local).
   `Crosshair::sanitized`.
 - O mesmo `CrosshairDto` serve à persistência e aos códigos de partilha, com
   uma única fonte de verdade para o formato.
+
+## Empacotamento e releases
+
+- `scripts/package.sh` compila em release e gera
+  `dist/mirax-<versão>-x86_64-linux.tar.gz` (binários, ícones de
+  `assets/brand/`, `assets/mirax.desktop`, `install.sh`, `uninstall.sh`,
+  README, LICENSE, CHANGELOG) + `dist/SHA256SUMS`. A versão vem do
+  `[workspace.package]` do `Cargo.toml`.
+- O `.deb` é gerado pelo `cargo-deb` a partir de `[package.metadata.deb]` em
+  `crates/mirax-editor/Cargo.toml` (os dois binários, atalho, ícones hicolor
+  e documentação em `/usr/share/doc/mirax`).
+- `.github/workflows/release.yml` roda em tags `v*`: fmt, clippy, testes,
+  `package.sh`, `cargo deb` e publica a GitHub Release com os artefatos.
+- O editor embute o ícone (`assets/brand/png/`) com `include_bytes!` e o
+  decodifica com `eframe::icon_data::from_png_bytes` (`gui/brand.rs`): ícone
+  da janela e marca da barra superior, sem dependências extras.

@@ -1,20 +1,27 @@
-# Retícula
-
 <p align="center">
-  <img src="assets/reticula.svg" width="96" alt="Ícone da Retícula">
+  <img src="assets/brand/png/mirax-banner-1280.png" alt="Mirax" width="640">
 </p>
 
-**Retícula** é uma mira (crosshair) em overlay para Linux/Wayland. Ela desenha
-uma retícula configurável no centro da tela, acima de qualquer janela — inclusive
+<p align="center">
+  <a href="https://github.com/JosuelCarvalho/mirax/actions/workflows/ci.yml"><img src="https://github.com/JosuelCarvalho/mirax/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/JosuelCarvalho/mirax/releases/latest"><img src="https://img.shields.io/github/v/release/JosuelCarvalho/mirax?sort=semver" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licen%C3%A7a-PolyForm%20Noncommercial%201.0.0-blue" alt="Licença: PolyForm Noncommercial 1.0.0"></a>
+</p>
+
+**Mirax** é uma mira (crosshair) em overlay para Linux/Wayland. Ele desenha
+uma mira configurável no centro da tela, acima de qualquer janela — inclusive
 jogos em tela cheia — sem tocar no processo do jogo.
 
 O projeto tem dois programas:
 
-- **`reticula`** — editor gráfico (egui) + linha de comando para controlar o overlay;
-- **`reticula-overlay`** — o overlay em si: uma superfície Wayland transparente,
+- **`mirax`** — editor gráfico (egui) + linha de comando para controlar o overlay;
+- **`mirax-overlay`** — o overlay em si: uma superfície Wayland transparente,
   que ignora cliques, centralizada na camada `overlay` do compositor.
 
-Os dois conversam apenas por um arquivo: `~/.config/reticula/state.json`.
+Os dois conversam apenas por um arquivo: `~/.config/mirax/state.json`.
+
+> **Antes chamado "Retícula".** Na primeira execução o Mirax importa a mira e
+> os presets de `~/.config/reticula/` (o diretório antigo não é alterado).
 
 ## Funcionalidades
 
@@ -27,8 +34,8 @@ Os dois conversam apenas por um arquivo: `~/.config/reticula/state.json`.
 - Ligar/desligar cada **braço** da cruz individualmente.
 - **Suavização** (antialias) opcional; sem ela as linhas ficam nítidas no pixel.
 - **Presets** embutidos + presets do usuário.
-- **Códigos de partilha** (`RET1-…`) para trocar miras com amigos.
-- Mostrar/ocultar por **atalho de teclado** (`reticula toggle`).
+- **Códigos de partilha** (`MRX1-…`; códigos antigos `RET1-…` continuam aceitos) para trocar miras com amigos.
+- Mostrar/ocultar por **atalho de teclado** (`mirax toggle`).
 - **Iniciar com a sessão** (autostart XDG).
 - Overlay **click-through**: o mouse atravessa a mira.
 - **Ícone na bandeja** (área de status do COSMIC): feche o editor e a mira
@@ -42,9 +49,74 @@ Os dois conversam apenas por um arquivo: `~/.config/reticula/state.json`.
 > `docs/screenshots/editor.png` — editor
 > `docs/screenshots/overlay.png` — overlay em jogo
 
-## Requisitos
+## Capturas de tela
 
-- **Rust** (stable, 1.80+). Instale com o rustup:
+> _Em breve._
+
+## Compatibilidade
+
+O overlay precisa de um **compositor Wayland com `wlr-layer-shell`**:
+
+- **COSMIC** (Pop!\_OS 24.04+/26.04) — alvo principal;
+- **KDE Plasma** (KWin);
+- **Sway**;
+- **Hyprland**;
+- outros baseados em wlroots (river, labwc, Wayfire…).
+
+> **GNOME não é suportado.** O Mutter (compositor do GNOME) não implementa o
+> protocolo `wlr-layer-shell`, então o overlay não consegue se posicionar acima
+> das outras janelas. O editor abre normalmente, mas a mira não aparece.
+
+Binários publicados: **Linux x86_64** (glibc). Em outras arquiteturas, compile
+a partir do código-fonte.
+
+## Instalação
+
+### Opção 1 — pacote `.deb` (recomendado)
+
+Para Debian, Ubuntu, Pop!\_OS e derivados. Baixe o
+`mirax_<versão>-1_amd64.deb` na página de
+[**Releases**](https://github.com/JosuelCarvalho/mirax/releases/latest) e instale:
+
+```sh
+sudo apt install ./mirax_*_amd64.deb
+```
+
+Instala `mirax` e `mirax-overlay` em `/usr/bin`, o atalho no menu e os ícones.
+Para remover: `sudo apt remove mirax` (suas configurações em `~/.config/mirax/`
+ficam).
+
+### Opção 2 — `.tar.gz` + `install.sh` (qualquer distribuição, sem sudo)
+
+Baixe `mirax-<versão>-x86_64-linux.tar.gz` (e o `SHA256SUMS`) em
+[Releases](https://github.com/JosuelCarvalho/mirax/releases/latest):
+
+```sh
+sha256sum -c --ignore-missing SHA256SUMS
+tar xzf mirax-*-x86_64-linux.tar.gz
+cd mirax-*-x86_64-linux
+./install.sh
+```
+
+O script instala apenas para o seu usuário:
+
+| O quê              | Para onde                                                       |
+|--------------------|-----------------------------------------------------------------|
+| `mirax`            | `~/.local/bin/mirax`                                            |
+| `mirax-overlay`    | `~/.local/bin/mirax-overlay`                                    |
+| Ícones             | `~/.local/share/icons/hicolor/{scalable,16x16,…,256x256}/apps/` |
+| Atalho do menu     | `~/.local/share/applications/mirax.desktop`                     |
+
+Se `~/.local/bin` não estiver no seu `PATH`, o script avisa. Uma instalação
+anterior com o nome antigo (`reticula` em `~/.local`) é removida
+automaticamente — exceto as configurações, que o Mirax importa. Para remover:
+`./uninstall.sh` (pergunta antes de apagar suas configurações).
+
+### Opção 3 — compilar do código-fonte
+
+Requisitos:
+
+- **Rust** (stable, 1.80+), via rustup:
 
   ```sh
   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
@@ -52,53 +124,24 @@ Os dois conversam apenas por um arquivo: `~/.config/reticula/state.json`.
 
   Depois abra um novo terminal (ou rode `source "$HOME/.cargo/env"`).
 
-- **Um compositor Wayland com suporte a `wlr-layer-shell`**, por exemplo:
-  - **COSMIC** (Pop!\_OS 24.04+/26.04) — alvo principal;
-  - **KDE Plasma** (KWin);
-  - **Sway**;
-  - **Hyprland**;
-  - outros baseados em wlroots (river, labwc, Wayfire…).
-
-> **GNOME não é suportado.** O Mutter (compositor do GNOME) não implementa o
-> protocolo `wlr-layer-shell`, então o overlay não consegue se posicionar acima
-> das outras janelas. O editor abre normalmente, mas a mira não aparece.
-
 - Um compilador C/linker (Debian/Ubuntu/Pop!\_OS: `sudo apt install build-essential`).
   Não são necessários pacotes `-dev` de Wayland: o overlay usa a implementação
   Wayland em Rust puro do `smithay-client-toolkit`, e o editor (eframe/winit)
   carrega `libwayland-client` e `libxkbcommon` em tempo de execução (dlopen),
   bibliotecas que já vêm em qualquer desktop Wayland.
 
-## Compilação
-
 ```sh
-cargo build --release
+git clone https://github.com/JosuelCarvalho/mirax.git
+cd mirax
+./scripts/install.sh        # compila em release e instala em ~/.local
 ```
 
-Os binários ficam em `target/release/reticula` e `target/release/reticula-overlay`.
-
-## Instalação
-
-```sh
-./scripts/install.sh
-```
-
-O script compila em modo release e instala, apenas para o seu usuário:
-
-| O quê                | Para onde                                                     |
-|----------------------|---------------------------------------------------------------|
-| `reticula`           | `~/.local/bin/reticula`                                       |
-| `reticula-overlay`   | `~/.local/bin/reticula-overlay`                               |
-| Ícone                | `~/.local/share/icons/hicolor/scalable/apps/reticula.svg`     |
-| Atalho do menu       | `~/.local/share/applications/reticula.desktop`                |
-
-Se `~/.local/bin` não estiver no seu `PATH`, o script avisa.
-
-Para remover: `./scripts/uninstall.sh` (pergunta antes de apagar suas configurações).
+Ou só compile: `cargo build --release` (binários em `target/release/mirax` e
+`target/release/mirax-overlay`).
 
 ## Uso
 
-1. Abra **Retícula** pelo menu de aplicativos (ou rode `reticula` no terminal).
+1. Abra **Mirax** pelo menu de aplicativos (ou rode `mirax` no terminal).
    O editor inicia o overlay automaticamente, se ele ainda não estiver rodando.
 2. Escolha um estilo ou preset e ajuste os parâmetros — a mira na tela muda ao vivo.
 3. A mira aparece no centro da tela; use o deslocamento (offset) para ajustes finos.
@@ -107,7 +150,7 @@ Para remover: `./scripts/uninstall.sh` (pergunta antes de apagar suas configura�
 
 ### Ícone na bandeja
 
-Enquanto o overlay roda, a Retícula aparece na área de status do painel — no
+Enquanto o overlay roda, o Mirax aparece na área de status do painel — no
 COSMIC, no canto superior direito, por padrão (o ícone é a própria mira atual,
 esmaecida quando oculta).
 
@@ -122,18 +165,18 @@ normalmente, só sem o ícone.
 
 ### Linha de comando
 
-| Comando                     | Descrição                                                   |
-|-----------------------------|-------------------------------------------------------------|
-| `reticula`                  | Abre o editor gráfico (e inicia o overlay, se necessário).  |
-| `reticula toggle`           | Alterna entre mostrar e ocultar a mira.                     |
-| `reticula show`             | Mostra a mira.                                              |
-| `reticula hide`             | Oculta a mira (o overlay continua rodando).                 |
-| `reticula start`            | Inicia o processo do overlay em segundo plano.              |
-| `reticula stop`             | Encerra o overlay (de forma limpa; SIGTERM só se não sair em ~1 s). |
-| `reticula code`             | Imprime o código de partilha (`RET1-…`) da mira atual.      |
-| `reticula import <código>`  | Aplica a mira de um código de partilha.                     |
-| `reticula -h`, `--help`     | Mostra a ajuda.                                             |
-| `reticula -V`, `--version`  | Mostra a versão.                                            |
+| Comando                 | Descrição                                                   |
+|-------------------------|-------------------------------------------------------------|
+| `mirax`                 | Abre o editor gráfico (e inicia o overlay, se necessário).  |
+| `mirax toggle`          | Alterna entre mostrar e ocultar a mira.                     |
+| `mirax show`            | Mostra a mira.                                              |
+| `mirax hide`            | Oculta a mira (o overlay continua rodando).                 |
+| `mirax start`           | Inicia o processo do overlay em segundo plano.              |
+| `mirax stop`            | Encerra o overlay (de forma limpa; SIGTERM só se não sair em ~1 s). |
+| `mirax code`            | Imprime o código de partilha (`MRX1-…`) da mira atual.      |
+| `mirax import <código>` | Aplica a mira de um código de partilha.                     |
+| `mirax -h`, `--help`    | Mostra a ajuda.                                             |
+| `mirax -V`, `--version` | Mostra a versão.                                            |
 
 ### Atalho de teclado no COSMIC
 
@@ -141,13 +184,13 @@ Para mostrar/ocultar a mira com uma tecla (útil durante o jogo):
 
 1. Abra **Configurações → Teclado → Atalhos personalizados**.
 2. Clique em **Adicionar atalho**.
-3. Nome: `Retícula: mostrar/ocultar`.
-4. Comando: `reticula toggle` (se `~/.local/bin` não estiver no `PATH` da sessão,
-   use o caminho completo, ex.: `/home/SEU_USUARIO/.local/bin/reticula toggle`).
+3. Nome: `Mirax: mostrar/ocultar`.
+4. Comando: `mirax toggle` (se `~/.local/bin` não estiver no `PATH` da sessão,
+   use o caminho completo, ex.: `/home/SEU_USUARIO/.local/bin/mirax toggle`).
 5. Defina a combinação de teclas (ex.: `Super+F9`).
 
 Em outros ambientes (KDE, Sway, Hyprland) o processo é análogo: associe o
-comando `reticula toggle` a uma tecla.
+comando `mirax toggle` a uma tecla.
 
 ## Jogando com gamescope (ex.: CS2)
 
@@ -171,7 +214,7 @@ da janela do gamescope — ele não é injetado dentro do gamescope.
 
 ## Sobre anti-cheat
 
-A Retícula é **uma janela separada** desenhada pelo compositor. Ela **não lê
+O Mirax é **uma janela separada** desenhada pelo compositor. Ele **não lê
 nem escreve na memória do jogo**, não injeta bibliotecas e não interage com o
 processo do jogo de forma alguma — é equivalente a colar um adesivo no monitor.
 
@@ -182,14 +225,35 @@ Verifique os termos antes de usar. O uso é de sua responsabilidade.
 ## Desenvolvimento
 
 ```sh
-cargo test                                   # todos os testes
-cargo clippy --all-targets -- -D warnings    # lint sem avisos
-cargo fmt                                    # formatação (rustfmt.toml)
+cargo test --workspace                                  # todos os testes
+cargo clippy --workspace --all-targets -- -D warnings   # lint sem avisos
+cargo fmt --all                                         # formatação (rustfmt.toml)
+./scripts/package.sh                                    # gera dist/*.tar.gz + SHA256SUMS
+cargo deb -p mirax-editor                               # gera o .deb (requer cargo-deb)
 ```
 
 Arquitetura e decisões de projeto: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 Como contribuir: [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md).
+Identidade visual: [`assets/brand/BRAND.md`](assets/brand/BRAND.md).
+Histórico de versões: [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Licença
 
-[MIT](LICENSE) © 2026 Os autores da Retícula.
+O Mirax é distribuído sob a **[PolyForm Noncommercial License 1.0.0](LICENSE)**
+(`Required Notice: Copyright (c) 2026 JosuelCarvalho`).
+
+Em resumo (o texto do [LICENSE](LICENSE) é o que vale):
+
+- **Permitido, de graça, para fins não comerciais**: usar, estudar, modificar
+  e redistribuir (com ou sem modificações) — uso pessoal, hobby, jogos,
+  pesquisa, ensino, organizações sem fins lucrativos etc. Ao redistribuir,
+  inclua o texto da licença (ou o link dela) e a linha `Required Notice:`.
+- **Proibido**: vender o Mirax ou obras derivadas, ou usá-lo para qualquer
+  finalidade comercial, sem autorização por escrito do autor.
+
+O Mirax é *source-available* (código aberto para leitura), mas **não é
+"open source" pela definição da OSI**, justamente por restringir o uso
+comercial. Para licenciamento comercial, fale com o autor.
+
+As dependências de terceiros (crates Rust) mantêm as suas próprias licenças
+(em geral MIT e/ou Apache-2.0).

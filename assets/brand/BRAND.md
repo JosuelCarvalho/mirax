@@ -42,6 +42,17 @@ Gradiente do símbolo: diagonal, de cima/esquerda (ciano) para baixo/direita (ma
 | `png/mirax-banner-1280.png` | Banner (logo sobre fundo escuro), 1280×400. |
 | `png/mirax-logo-1200.png` | Logo transparente, 1200×360. |
 
+Onde cada arquivo é usado no projeto:
+
+| Uso | Arquivo(s) |
+|---|---|
+| Ícone do app instalado (`hicolor/scalable/apps/mirax.svg`) | `mirax-icon.svg` |
+| Ícones rasterizados (`hicolor/{16..256}/apps/mirax.png`) | `png/mirax-icon-{16,24,32,48,64,128,256}.png` |
+| Fallback da bandeja (`hicolor/symbolic/apps/mirax-symbolic.svg`) | `mirax-icon-symbolic.svg` |
+| Ícone da janela do editor (embutido) | `png/mirax-icon-256.png` |
+| Marca na barra superior do editor (embutida) | `png/mirax-icon-64.png` |
+| Banner do README | `png/mirax-banner-1280.png` |
+
 PNGs gerados com `resvg` (ex.: `resvg -w 256 -h 256 mirax-icon.svg mirax-icon-256.png`).
 
 ## Uso — faça

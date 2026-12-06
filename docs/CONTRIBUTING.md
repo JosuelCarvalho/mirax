@@ -1,13 +1,13 @@
-# Contribuindo com a Retícula
+# Contribuindo com o Mirax
 
 Obrigado pelo interesse! Leia antes a [arquitetura](ARCHITECTURE.md).
 
 ## Antes de abrir um PR
 
 ```sh
-cargo fmt
-cargo clippy --all-targets -- -D warnings
-cargo test
+cargo fmt --all
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
 ```
 
 A CI roda exatamente esses três passos.
@@ -20,7 +20,7 @@ A CI roda exatamente esses três passos.
   binários. O domínio não ganha dependências externas; a aplicação só conhece
   o domínio e as próprias portas.
 - **Tipos de infraestrutura só nas raízes de composição** (`main.rs` de
-  `reticula-editor` e `reticula-overlay`). O restante do código recebe
+  `mirax-editor` e `mirax-overlay`). O restante do código recebe
   `Arc<dyn Porta>`.
 - **Um caso de uso por `struct`**; portas pequenas (poucos métodos).
 - **Novo estilo de mira**: siga os 3 passos em
@@ -51,3 +51,14 @@ chore(ci): atualiza toolchain
 ```
 
 Commits pequenos e focados; um assunto por commit.
+
+## Licença das contribuições
+
+O Mirax é distribuído sob a [PolyForm Noncommercial License 1.0.0](../LICENSE).
+Ao enviar uma contribuição (pull request, patch, issue com código etc.), você
+declara que tem o direito de enviá-la e concorda que ela seja licenciada sob
+esses mesmos termos. Você também concede ao autor do projeto (JosuelCarvalho)
+uma licença perpétua, mundial, gratuita e irrevogável para usar, modificar,
+sublicenciar e relicenciar a sua contribuição sob quaisquer outros termos —
+inclusive comerciais —, para que o projeto possa ser licenciado de outra forma
+no futuro.

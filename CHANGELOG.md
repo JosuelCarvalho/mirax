@@ -1,0 +1,53 @@
+# Histórico de versões
+
+Todas as mudanças relevantes do Mirax são registradas aqui.
+O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
+e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
+
+## [0.1.0] - 2026-12-06
+
+Primeira versão pública.
+
+### Adicionado
+
+- **Overlay Wayland** (`mirax-overlay`): mira desenhada na camada `overlay` do
+  compositor via `wlr-layer-shell`, transparente e *click-through*, sem tocar
+  no processo do jogo. Compatível com COSMIC, KDE Plasma, Sway, Hyprland e
+  outros compositores wlroots (GNOME não é suportado).
+- **Editor gráfico** (`mirax`) com pré-visualização ao vivo, desfazer/refazer
+  e aplicação imediata no overlay.
+- **11 estilos** de mira: cruz, T, X, ponto, círculo, chevron, triângulo,
+  quadrado, losango, colchetes e imagem PNG personalizada.
+- Ajustes de espessura, comprimento, espaçamento, raio, ponto central,
+  contorno, cor, opacidade, rotação, escala, deslocamento, braços individuais
+  e suavização.
+- **Presets** embutidos e do usuário.
+- **Códigos de partilha** `MRX1-…` (`mirax code` / `mirax import`).
+- **Linha de comando** para atalhos de teclado: `mirax toggle`, `show`,
+  `hide`, `start`, `stop`.
+- **Ícone na bandeja** (StatusNotifierItem): mostrar/esconder, presets,
+  abrir o editor e sair.
+- **Iniciar com a sessão** (autostart XDG).
+- Identidade visual **Mirax** (ícones hicolor, ícone simbólico da bandeja,
+  ícone da janela e marca no editor).
+- Pacotes de release: `.deb` (recomendado) e `.tar.gz` com `install.sh`,
+  com `SHA256SUMS`.
+
+### Migração do nome antigo ("Retícula")
+
+- O projeto se chamava **Retícula** durante o desenvolvimento. Na primeira
+  execução, o Mirax importa a mira e os presets de `~/.config/reticula/`
+  (o diretório antigo não é alterado).
+- Códigos de partilha antigos `RET1-…` continuam aceitos na importação.
+- O `install.sh` remove uma instalação anterior `reticula` em `~/.local`.
+  Atalhos de teclado que chamam `reticula toggle` devem ser trocados para
+  `mirax toggle`.
+
+### Licença
+
+- Distribuído sob a **PolyForm Noncommercial License 1.0.0**: uso,
+  modificação e redistribuição gratuitos para fins não comerciais; uso
+  comercial e venda não são permitidos. As dependências de terceiros mantêm
+  as próprias licenças.
+
+[0.1.0]: https://github.com/JosuelCarvalho/mirax/releases/tag/v0.1.0
