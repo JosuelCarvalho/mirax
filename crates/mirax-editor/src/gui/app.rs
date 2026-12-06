@@ -7,6 +7,7 @@ use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, RichText};
 use mirax_domain::{AppState, Crosshair};
 
 use super::{
+    brand,
     overlay_status::OverlayStatus,
     preview::PreviewPanel,
     sections::{
@@ -53,6 +54,8 @@ pub struct EditorApp {
     presets: PresetsSection,
     share: ShareSection,
     toasts: Toasts,
+    /// Marca do Mirax na barra superior (ausente se o PNG não decodificar).
+    mark: Option<egui::TextureHandle>,
 }
 
 impl EditorApp {
@@ -94,6 +97,7 @@ impl EditorApp {
             presets: PresetsSection::new(&services.presets, &mut toasts),
             share: ShareSection::default(),
             toasts,
+            mark: brand::load_mark(&cc.egui_ctx),
             services,
         }
     }
@@ -216,6 +220,7 @@ impl EditorApp {
                     can_undo: self.history.can_undo(),
                     can_redo: self.history.can_redo(),
                     is_default: self.state.crosshair == Crosshair::default(),
+                    mark: self.mark.as_ref().map(|t| t.id()),
                 };
                 let actions = toolbar(ui, &state, &mut self.state.overlay.visible);
                 if actions.undo {

@@ -5,6 +5,7 @@
 //! pré-visualização ao vivo ocupando o restante da janela.
 
 mod app;
+mod brand;
 mod overlay_status;
 mod preview;
 mod sections;
@@ -22,12 +23,16 @@ pub use app::EditorApp;
 
 /// Abre a janela do editor e bloqueia até ela ser fechada.
 pub fn run(services: Services, startup_message: Option<String>) -> eframe::Result<()> {
+    let mut viewport = eframe::egui::ViewportBuilder::default()
+        .with_title("Mirax")
+        .with_app_id("mirax")
+        .with_inner_size([1180.0, 760.0])
+        .with_min_inner_size([960.0, 600.0]);
+    if let Some(icon) = brand::window_icon() {
+        viewport = viewport.with_icon(icon);
+    }
     let options = eframe::NativeOptions {
-        viewport: eframe::egui::ViewportBuilder::default()
-            .with_title("Mirax")
-            .with_app_id("mirax")
-            .with_inner_size([1180.0, 760.0])
-            .with_min_inner_size([960.0, 600.0]),
+        viewport,
         ..Default::default()
     };
 
