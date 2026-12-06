@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
-# Remove a Retícula instalada por scripts/install.sh.
+# Remove o Mirax instalado por install.sh (em ~/.local).
+# Não afeta uma instalação feita pelo pacote .deb (em /usr).
 set -euo pipefail
 
 BIN_DIR="$HOME/.local/bin"
-CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/reticula"
-AUTOSTART_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/reticula-overlay.desktop"
+DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}"
+ICON_ROOT="$DATA_DIR/icons/hicolor"
+APP_DIR="$DATA_DIR/applications"
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/mirax"
+AUTOSTART_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/mirax-overlay.desktop"
 
 info() { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 
 # Encerra o overlay, se estiver rodando.
-if [ -x "$BIN_DIR/reticula" ]; then
+if [ -x "$BIN_DIR/mirax" ]; then
     info "Encerrando o overlay…"
-    "$BIN_DIR/reticula" stop >/dev/null 2>&1 || true
+    "$BIN_DIR/mirax" stop >/dev/null 2>&1 || true
 fi
 
 remove() {
@@ -21,14 +25,22 @@ remove() {
     fi
 }
 
-remove "$BIN_DIR/reticula"
-remove "$BIN_DIR/reticula-overlay"
-remove "$HOME/.local/share/icons/hicolor/scalable/apps/reticula.svg"
-remove "$HOME/.local/share/applications/reticula.desktop"
+remove "$BIN_DIR/mirax"
+remove "$BIN_DIR/mirax-overlay"
+remove "$ICON_ROOT/scalable/apps/mirax.svg"
+remove "$ICON_ROOT/symbolic/apps/mirax-symbolic.svg"
+for size in 16 24 32 48 64 128 256; do
+    remove "$ICON_ROOT/${size}x${size}/apps/mirax.png"
+done
+remove "$APP_DIR/mirax.desktop"
 remove "$AUTOSTART_FILE"
 
-command -v update-desktop-database >/dev/null 2>&1 \
-    && update-desktop-database -q "$HOME/.local/share/applications" || true
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q "$APP_DIR" || true
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -q -t "$ICON_ROOT" || true
+fi
 
 if [ -d "$CONFIG_DIR" ]; then
     printf 'Apagar também suas configurações e presets em %s? [s/N] ' "$CONFIG_DIR"
@@ -44,4 +56,4 @@ if [ -d "$CONFIG_DIR" ]; then
     esac
 fi
 
-info "Retícula desinstalada."
+info "Mirax desinstalado."
