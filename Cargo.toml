@@ -41,6 +41,9 @@ sha2 = "0.10"
 flate2 = "1"
 tar = "0.4"
 
+# Fundos da prévia (infraestrutura): só PNG e JPEG, sem os demais formatos.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+
 [profile.release]
 lto = "thin"
 codegen-units = 1

@@ -1,28 +1,58 @@
 //! Pré-visualização ao vivo (elemento principal da janela): rasteriza a
 //! mira com o mesmo renderizador do overlay (pixel a pixel idêntico) e a
-//! desenha sobre um fundo de teste. Zoom e fundo ficam numa barra compacta.
+//! desenha sobre um fundo de teste. Fundo, zoom e o enquadramento do
+//! cenário ficam numa barra compacta acima.
+//!
+//! Fundos com imagem ("Cena" e "Minhas capturas") podem ser arrastados e
+//! aproximados com a roda do mouse (lógica pura em [`super::scene_view`]);
+//! a mira fica sempre no centro, como no jogo. As imagens são decodificadas
+//! numa thread de apoio (caso de uso `PreviewBackgrounds`) e guardadas em
+//! cache como texturas.
 
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
+use std::thread;
 
 use eframe::egui::{
-    self, pos2, vec2, Align, Color32, ColorImage, FontId, Layout, Painter, Rect, RichText,
-    Rounding, Sense, Stroke, TextureHandle, TextureOptions, Ui,
+    self, pos2, vec2, Align, Color32, ColorImage, CursorIcon, FontId, Layout, Painter, Rect,
+    RichText, Rounding, Sense, Stroke, TextureHandle, TextureOptions, Ui,
 };
-use mirax_application::CrosshairRenderer;
+use mirax_application::{CrosshairRenderer, DecodedImage, PreviewBackgrounds};
 use mirax_domain::Crosshair;
 
+use super::scene_view::{self, SceneView, Size};
 use super::{theme, widgets};
+
+/// Fundo "Cena": imagem original gerada por IA para o projeto
+/// (`assets/scene/cena.jpg`). Para trocar, substitua o arquivo (JPG ou PNG
+/// de qualquer tamanho; é exibido cobrindo a prévia). Se não decodificar,
+/// a prévia usa o cenário desenhado em [`paint_scene`].
+const SCENE_IMAGE: &[u8] = include_bytes!("../../../../assets/scene/cena.jpg");
+
+/// Quantas capturas mostrar na faixa de miniaturas.
+const MAX_SCREENSHOTS: usize = 24;
+/// Maior lado das miniaturas (pixels).
+const THUMB_SIDE: u32 = 192;
+const THUMB_SIZE: egui::Vec2 = egui::Vec2::new(96.0, 54.0);
+
+const EMPTY_SHOTS: &str = "Nenhuma captura do CS2 ainda — no jogo, aperte F12 para tirar uma.";
+const PAN_HINT: &str =
+    "Arraste para mover o cenário · role para aproximar · duplo clique recentraliza";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Background {
+    Scene,
+    Captures,
     Dark,
     Light,
-    Scene,
     Checker,
 }
 
-const BACKGROUNDS: [(Background, &str); 4] = [
+const BACKGROUNDS: [(Background, &str); 5] = [
     (Background::Scene, "Cena"),
+    (Background::Captures, "Minhas capturas"),
     (Background::Dark, "Escuro"),
     (Background::Light, "Claro"),
     (Background::Checker, "Xadrez"),
@@ -38,50 +68,157 @@ const ZOOMS: [(Zoom, &str); 4] = [
     (Zoom(8), "8×"),
 ];
 
+/// Imagem em cache (ou a caminho).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum ImageKey {
+    Scene,
+    Thumb(PathBuf),
+    Full(PathBuf),
+}
+
+enum ImageSource {
+    Embedded(&'static [u8]),
+    File(PathBuf),
+}
+
+struct LoadRequest {
+    key: ImageKey,
+    source: ImageSource,
+    max_side: Option<u32>,
+}
+
+type LoadResult = (ImageKey, Result<DecodedImage, String>);
+
+/// Decodifica imagens fora da thread da interface.
+struct ImageWorker {
+    requests: Sender<LoadRequest>,
+    results: Receiver<LoadResult>,
+}
+
+impl ImageWorker {
+    fn spawn(uc: Arc<PreviewBackgrounds>, ctx: egui::Context) -> Self {
+        let (req_tx, req_rx) = mpsc::channel::<LoadRequest>();
+        let (res_tx, res_rx) = mpsc::channel();
+        thread::Builder::new()
+            .name("mirax-imagens".into())
+            .spawn(move || {
+                while let Ok(req) = req_rx.recv() {
+                    let result = match req.source {
+                        ImageSource::Embedded(bytes) => uc.decode(bytes, req.max_side),
+                        ImageSource::File(path) => uc.load(&path, req.max_side),
+                    };
+                    if res_tx
+                        .send((req.key, result.map_err(|e| e.to_string())))
+                        .is_err()
+                    {
+                        break;
+                    }
+                    ctx.request_repaint();
+                }
+            })
+            .expect("thread de imagens");
+        Self {
+            requests: req_tx,
+            results: res_rx,
+        }
+    }
+}
+
+/// Texturas carregadas + o que está pendente ou falhou.
+#[derive(Default)]
+struct ImageCache {
+    textures: HashMap<ImageKey, TextureHandle>,
+    pending: HashSet<ImageKey>,
+    failed: HashSet<ImageKey>,
+}
+
 pub struct PreviewPanel {
     renderer: Arc<dyn CrosshairRenderer>,
+    backgrounds: Arc<PreviewBackgrounds>,
     texture: Option<TextureHandle>,
     /// Mira que gerou a textura atual (evita rasterizar a cada quadro).
     rendered_for: Option<Crosshair>,
     zoom: Zoom,
     background: Background,
+
+    worker: Option<ImageWorker>,
+    images: ImageCache,
+    /// Capturas encontradas (procuradas ao abrir "Minhas capturas").
+    screenshots: Option<Vec<PathBuf>>,
+    /// Captura (ou imagem escolhida) em uso — lembrada durante a sessão.
+    selected: Option<PathBuf>,
+    choosing_path: bool,
+    path_input: String,
+    path_error: Option<String>,
+    view: SceneView,
 }
 
 impl PreviewPanel {
-    pub fn new(renderer: Arc<dyn CrosshairRenderer>) -> Self {
+    pub fn new(renderer: Arc<dyn CrosshairRenderer>, backgrounds: Arc<PreviewBackgrounds>) -> Self {
         Self {
             renderer,
+            backgrounds,
             texture: None,
             rendered_for: None,
             zoom: Zoom(4),
             background: Background::Scene,
+            worker: None,
+            images: ImageCache::default(),
+            screenshots: None,
+            selected: None,
+            choosing_path: false,
+            path_input: String::new(),
+            path_error: None,
+            view: SceneView::default(),
         }
     }
 
     pub fn ui(&mut self, ui: &mut Ui, crosshair: &Crosshair, visible_in_overlay: bool) {
-        // Barra compacta da prévia: fundo à esquerda, zoom à direita.
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("Fundo").color(theme::TEXT_SECONDARY));
-            widgets::segmented(ui, &mut self.background, &BACKGROUNDS);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                widgets::segmented(ui, &mut self.zoom, &ZOOMS);
-                ui.label(RichText::new("Zoom").color(theme::TEXT_SECONDARY));
-            });
-        });
+        self.receive_images(ui.ctx());
+        self.toolbar(ui);
+        if self.background == Background::Captures {
+            ui.add_space(theme::GRID);
+            self.captures_bar(ui);
+        }
         ui.add_space(theme::GRID);
 
         self.refresh_texture(ui.ctx(), crosshair);
 
         let caption_height = 24.0;
         let size = ui.available_size() - vec2(0.0, caption_height);
-        let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+        let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
         let painter = ui.painter_at(rect.expand(8.0));
-        paint_background(&painter, rect, self.background);
-
         let zoom = f32::from(self.zoom.0);
+        let ppp = ui.ctx().pixels_per_point();
+
+        // Fundo: imagem enquadrável ou cor/padrão fixo.
+        let scenery = self.scenery_texture(ui.ctx());
+        let movable = scenery.is_some();
+        painter.rect_filled(rect, 0.0, Color32::from_rgb(24, 26, 30));
+        match &scenery {
+            Some(texture) => {
+                let [w, h] = texture.size();
+                let image: Size = (w as f32, h as f32);
+                let view: Size = (rect.width(), rect.height());
+                let base = match self.background {
+                    Background::Captures => scene_view::true_scale_size(image, zoom, ppp),
+                    _ => scene_view::cover_size(image, view),
+                };
+                self.handle_pan_zoom(ui, &response, rect, base, view);
+                let ((x, y), (w, h)) = self.view.image_rect(base);
+                let min = rect.center() + vec2(x, y);
+                painter.with_clip_rect(rect).image(
+                    texture.id(),
+                    Rect::from_min_size(min, vec2(w, h)),
+                    Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                    Color32::WHITE,
+                );
+            }
+            None => self.paint_plain_background(&painter, rect),
+        }
+
         let mut real_size = None;
         if let Some(texture) = &self.texture {
-            let ppp = ui.ctx().pixels_per_point();
             let [w, h] = texture.size();
             real_size = Some((w, h));
             // Tamanho em pontos para que 1 texel = `zoom` pixels físicos.
@@ -117,12 +254,321 @@ impl PreviewPanel {
 
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            let mut text = String::from("Em 1×, cada pixel da prévia é um pixel da tela.");
-            if let Some((w, h)) = real_size {
-                text.push_str(&format!("  ·  Área da mira: {w}×{h} px"));
-            }
+            let text = if movable {
+                PAN_HINT.to_owned()
+            } else {
+                let mut text = String::from("Em 1×, cada pixel da prévia é um pixel da tela.");
+                if let Some((w, h)) = real_size {
+                    text.push_str(&format!("  ·  Área da mira: {w}×{h} px"));
+                }
+                text
+            };
             widgets::helper(ui, text);
         });
+    }
+
+    /// Barra da prévia: fundo; zoom da mira e "Recentralizar".
+    fn toolbar(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Fundo").color(theme::TEXT_SECONDARY));
+            let before = self.background;
+            if widgets::segmented(ui, &mut self.background, &BACKGROUNDS)
+                && before != self.background
+            {
+                self.view.reset();
+                if self.background == Background::Captures && self.screenshots.is_none() {
+                    self.refresh_screenshots();
+                }
+            }
+        });
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Zoom da mira").color(theme::TEXT_SECONDARY));
+            widgets::segmented(ui, &mut self.zoom, &ZOOMS);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let movable = matches!(self.background, Background::Scene | Background::Captures);
+                if movable
+                    && ui
+                        .add_enabled(!self.view.is_default(), widgets::button("⟲ Recentralizar"))
+                        .on_hover_text("Volta o cenário para a posição e o tamanho iniciais.")
+                        .clicked()
+                {
+                    self.view.reset();
+                }
+            });
+        });
+    }
+
+    /// Faixa de "Minhas capturas": miniaturas (mais recentes primeiro) e
+    /// "Escolher imagem…".
+    fn captures_bar(&mut self, ui: &mut Ui) {
+        let shots = self.screenshots.clone().unwrap_or_default();
+        if shots.is_empty() {
+            widgets::helper(ui, EMPTY_SHOTS);
+        } else {
+            egui::ScrollArea::horizontal()
+                .id_salt("capturas")
+                .max_height(THUMB_SIZE.y + 8.0)
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        for path in &shots {
+                            self.thumbnail(ui, path);
+                        }
+                    });
+                });
+        }
+        ui.horizontal(|ui| {
+            if ui
+                .add(widgets::button("Escolher imagem…"))
+                .on_hover_text("Use qualquer imagem PNG ou JPG do seu computador.")
+                .clicked()
+            {
+                self.choosing_path = !self.choosing_path;
+            }
+            if ui
+                .add(widgets::button("Procurar de novo"))
+                .on_hover_text("Procura novas capturas do CS2 (F12 no jogo).")
+                .clicked()
+            {
+                self.refresh_screenshots();
+            }
+        });
+        if self.choosing_path {
+            ui.horizontal(|ui| {
+                let field = ui.add(
+                    egui::TextEdit::singleline(&mut self.path_input)
+                        .hint_text("/caminho/para/imagem.png")
+                        .desired_width(ui.available_width() - 70.0),
+                );
+                let submit = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                if ui.add(widgets::primary_button("Usar")).clicked() || submit {
+                    self.use_path();
+                }
+            });
+            if let Some(err) = &self.path_error {
+                ui.label(
+                    RichText::new(err)
+                        .size(theme::SIZE_SMALL)
+                        .color(theme::WARNING),
+                );
+            }
+        }
+    }
+
+    fn thumbnail(&mut self, ui: &mut Ui, path: &PathBuf) {
+        let key = ImageKey::Thumb(path.clone());
+        self.request(
+            key.clone(),
+            ImageSource::File(path.clone()),
+            Some(THUMB_SIDE),
+        );
+        let (rect, response) = ui.allocate_exact_size(THUMB_SIZE, Sense::click());
+        let response = response.on_hover_cursor(CursorIcon::PointingHand);
+        let painter = ui.painter();
+        painter.rect_filled(rect, Rounding::same(6.0), theme::FIELD);
+        if let Some(tex) = self.images.textures.get(&key) {
+            let [w, h] = tex.size();
+            // Recorte central para caber no quadro 16:9.
+            let (cw, ch) =
+                scene_view::cover_size((w as f32, h as f32), (rect.width(), rect.height()));
+            let uv_w = rect.width() / cw;
+            let uv_h = rect.height() / ch;
+            let uv = Rect::from_center_size(pos2(0.5, 0.5), vec2(uv_w, uv_h));
+            painter.image(tex.id(), rect, uv, Color32::WHITE);
+        } else if !self.images.failed.contains(&key) {
+            painter.text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                "…",
+                FontId::proportional(14.0),
+                theme::TEXT_TERTIARY,
+            );
+        }
+        let selected = self.selected.as_ref() == Some(path);
+        let stroke = if selected {
+            Stroke::new(2.0_f32, theme::ACCENT)
+        } else if response.hovered() {
+            Stroke::new(1.0_f32, theme::TEXT_SECONDARY)
+        } else {
+            Stroke::new(1.0_f32, theme::CARD_STROKE)
+        };
+        painter.rect_stroke(rect, Rounding::same(6.0), stroke);
+        if response.clicked() && !selected {
+            self.selected = Some(path.clone());
+            self.view.reset();
+        }
+        response.on_hover_text(
+            path.file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+        );
+    }
+
+    fn use_path(&mut self) {
+        let text = self.path_input.trim();
+        let path = if let Some(rest) = text.strip_prefix("~/") {
+            std::env::var_os("HOME")
+                .map(|h| PathBuf::from(h).join(rest))
+                .unwrap_or_else(|| PathBuf::from(text))
+        } else {
+            PathBuf::from(text)
+        };
+        if text.is_empty() {
+            self.path_error = Some("Digite o caminho de uma imagem PNG ou JPG.".into());
+        } else if !path.is_file() {
+            self.path_error = Some("Não encontramos esse arquivo. Confira o caminho.".into());
+        } else {
+            let key = ImageKey::Full(path.clone());
+            self.images.failed.remove(&key);
+            self.path_error = None;
+            self.selected = Some(path);
+            self.choosing_path = false;
+            self.view.reset();
+        }
+    }
+
+    fn refresh_screenshots(&mut self) {
+        let shots = self.backgrounds.screenshots(MAX_SCREENSHOTS);
+        if self.selected.is_none() {
+            self.selected = shots.first().cloned();
+        }
+        self.screenshots = Some(shots);
+    }
+
+    /// Textura do cenário atual, se o fundo for uma imagem já carregada.
+    fn scenery_texture(&mut self, ctx: &egui::Context) -> Option<TextureHandle> {
+        let key = match self.background {
+            Background::Scene => {
+                self.ensure_worker(ctx);
+                self.request(ImageKey::Scene, ImageSource::Embedded(SCENE_IMAGE), None);
+                ImageKey::Scene
+            }
+            Background::Captures => {
+                let path = self.selected.clone()?;
+                let key = ImageKey::Full(path.clone());
+                self.request(key.clone(), ImageSource::File(path), None);
+                key
+            }
+            _ => return None,
+        };
+        self.images.textures.get(&key).cloned()
+    }
+
+    fn paint_plain_background(&self, painter: &Painter, rect: Rect) {
+        match self.background {
+            Background::Dark => {
+                painter.rect_filled(rect, 0.0, Color32::from_rgb(24, 26, 30));
+            }
+            Background::Light => {
+                painter.rect_filled(rect, 0.0, Color32::from_rgb(232, 232, 228));
+            }
+            Background::Checker => paint_checker(painter, rect),
+            // Cena ainda carregando (ou imagem inválida): cenário desenhado.
+            Background::Scene => paint_scene(painter, rect),
+            Background::Captures => {
+                let text = match &self.selected {
+                    None => EMPTY_SHOTS.to_owned(),
+                    Some(p) if self.images.failed.contains(&ImageKey::Full(p.clone())) => {
+                        "Não foi possível abrir esta imagem. Escolha outra.".to_owned()
+                    }
+                    Some(_) => "Carregando…".to_owned(),
+                };
+                painter.text(
+                    rect.center() + vec2(0.0, 48.0),
+                    egui::Align2::CENTER_CENTER,
+                    text,
+                    FontId::proportional(14.0),
+                    theme::TEXT_SECONDARY,
+                );
+            }
+        }
+    }
+
+    /// Arrastar, roda do mouse e duplo clique sobre o cenário.
+    fn handle_pan_zoom(
+        &mut self,
+        ui: &Ui,
+        response: &egui::Response,
+        rect: Rect,
+        base: Size,
+        view: Size,
+    ) {
+        if response.double_clicked() {
+            self.view.reset();
+        }
+        if response.dragged() {
+            let d = response.drag_delta();
+            self.view.drag((d.x, d.y), base, view);
+        }
+        if response.hovered() {
+            let icon = if response.dragged() {
+                CursorIcon::Grabbing
+            } else {
+                CursorIcon::Grab
+            };
+            ui.ctx().set_cursor_icon(icon);
+            let (scroll, pinch, pointer) =
+                ui.input(|i| (i.raw_scroll_delta.y, i.zoom_delta(), i.pointer.hover_pos()));
+            let factor = (scroll * 0.002).exp() * pinch;
+            if (factor - 1.0).abs() > f32::EPSILON {
+                let p = pointer.unwrap_or(rect.center()) - rect.center();
+                self.view.zoom_at(factor, (p.x, p.y), base, view);
+            }
+        }
+        // A janela pode ter mudado de tamanho.
+        self.view.clamp(base, view);
+    }
+
+    fn ensure_worker(&mut self, ctx: &egui::Context) {
+        if self.worker.is_none() {
+            self.worker = Some(ImageWorker::spawn(self.backgrounds.clone(), ctx.clone()));
+        }
+    }
+
+    /// Pede a imagem ao worker, se ainda não estiver carregada/pedida.
+    fn request(&mut self, key: ImageKey, source: ImageSource, max_side: Option<u32>) {
+        let c = &self.images;
+        if c.textures.contains_key(&key) || c.pending.contains(&key) || c.failed.contains(&key) {
+            return;
+        }
+        let Some(worker) = &self.worker else { return };
+        if worker
+            .requests
+            .send(LoadRequest {
+                key: key.clone(),
+                source,
+                max_side,
+            })
+            .is_ok()
+        {
+            self.images.pending.insert(key);
+        }
+    }
+
+    fn receive_images(&mut self, ctx: &egui::Context) {
+        self.ensure_worker(ctx);
+        let Some(worker) = &self.worker else { return };
+        while let Ok((key, result)) = worker.results.try_recv() {
+            self.images.pending.remove(&key);
+            match result {
+                Ok(img) => {
+                    let image = ColorImage::from_rgba_unmultiplied(
+                        [img.width as usize, img.height as usize],
+                        &img.rgba,
+                    );
+                    let name = format!("fundo-{key:?}");
+                    let tex = ctx.load_texture(name, image, TextureOptions::LINEAR);
+                    self.images.textures.insert(key, tex);
+                }
+                Err(e) => {
+                    eprintln!("mirax: não foi possível abrir a imagem de fundo ({e})");
+                    if matches!(key, ImageKey::Full(_)) && self.background == Background::Captures {
+                        self.path_error = Some("Não foi possível abrir esta imagem.".into());
+                    }
+                    self.images.failed.insert(key);
+                }
+            }
+        }
     }
 
     fn refresh_texture(&mut self, ctx: &egui::Context, crosshair: &Crosshair) {
@@ -177,19 +623,6 @@ fn hidden_chip(painter: &Painter, rect: Rect) {
 
 // ------------------------------------------------------------------ fundos
 
-fn paint_background(painter: &Painter, rect: Rect, bg: Background) {
-    match bg {
-        Background::Dark => {
-            painter.rect_filled(rect, 0.0, Color32::from_rgb(24, 26, 30));
-        }
-        Background::Light => {
-            painter.rect_filled(rect, 0.0, Color32::from_rgb(232, 232, 228));
-        }
-        Background::Checker => paint_checker(painter, rect),
-        Background::Scene => paint_scene(painter, rect),
-    }
-}
-
 fn paint_checker(painter: &Painter, rect: Rect) {
     const CELL: f32 = 16.0;
     let light = Color32::from_gray(200);
@@ -207,8 +640,8 @@ fn paint_checker(painter: &Painter, rect: Rect) {
     }
 }
 
-/// Cena simples de jogo: céu, chão, prédios e caixas, para avaliar o
-/// contraste da mira sobre cores variadas.
+/// Cenário desenhado de reserva (enquanto a imagem da cena carrega ou se
+/// ela não puder ser decodificada): céu, chão, prédios e caixas.
 fn paint_scene(painter: &Painter, rect: Rect) {
     let horizon = rect.top() + rect.height() * 0.55;
     let (w, h) = (rect.width(), rect.height());

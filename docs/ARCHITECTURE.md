@@ -438,6 +438,20 @@ flowchart LR
 O `.tar.gz` tem um diretório raiz `mirax-<versão>-x86_64-linux/` com
 `bin/mirax` e `bin/mirax-overlay`.
 
+## Fundos da prévia
+
+- Porta `ImageLoader` (decodifica PNG/JPG) → `ImageCrateLoader` (crate
+  `image` só com `png` e `jpeg`); porta `ScreenshotFinder` →
+  `SteamScreenshotFinder`, que procura capturas do CS2 (app 730) em
+  `<Steam>/userdata/*/760/remote/730/screenshots/` de todas as instalações
+  comuns da Steam (nativa, Debian, Flatpak), sem fixar o ID da conta, das
+  mais recentes para as mais antigas.
+- Caso de uso `PreviewBackgrounds` junta as duas; o editor decodifica numa
+  thread de apoio e guarda as texturas em cache.
+- `gui/scene_view.rs` (puro, testado): escala *cover* da cena, escala real
+  das capturas (1 px da captura = 1 px da tela × zoom da mira), arrastar,
+  zoom no cursor (1×–4×, independente do zoom da mira) e limites nas bordas.
+
 ## Empacotamento e releases
 
 - `scripts/package.sh` compila em release e gera

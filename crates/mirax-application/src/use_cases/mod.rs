@@ -5,6 +5,7 @@ pub mod edit_crosshair;
 pub mod install_update;
 pub mod manage_presets;
 pub mod open_editor;
+pub mod preview_backgrounds;
 pub mod share_crosshair;
 pub mod toggle_visibility;
 

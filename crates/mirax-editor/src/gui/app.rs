@@ -93,7 +93,7 @@ impl EditorApp {
             section: Section::Mira,
             confirm_reset: false,
             overlay_status: OverlayStatus::new(&services.overlay),
-            preview: PreviewPanel::new(services.renderer.clone()),
+            preview: PreviewPanel::new(services.renderer.clone(), services.backgrounds.clone()),
             thumbnails: Thumbnails::new(services.renderer.clone()),
             color: ColorSection::default(),
             presets: PresetsSection::new(&services.presets, &mut toasts),

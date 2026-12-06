@@ -10,14 +10,15 @@ use std::{
 
 use mirax_application::{
     Autostart, CheckForUpdates, ConfigureUpdates, ControlOverlay, CrosshairRenderer, EditCrosshair,
-    InstallUpdate, ManagePresets, OverlayProcess, PresetRepository, ShareCodec, ShareCrosshair,
-    StateRepository, ToggleVisibility, UpdatePrefsRepository,
+    InstallUpdate, ManagePresets, OverlayProcess, PresetRepository, PreviewBackgrounds, ShareCodec,
+    ShareCrosshair, StateRepository, ToggleVisibility, UpdatePrefsRepository,
 };
 use mirax_domain::Version;
 use mirax_infrastructure::{
     legacy, AppPaths, Base64ShareCodec, DesktopFileAutostart, GitHubReleaseSource,
-    JsonPresetRepository, JsonStateRepository, JsonUpdatePrefsRepository, PidFileOverlayProcess,
-    SelfUpdater, SystemClock, TinySkiaRenderer, XdgLinkOpener,
+    ImageCrateLoader, JsonPresetRepository, JsonStateRepository, JsonUpdatePrefsRepository,
+    PidFileOverlayProcess, SelfUpdater, SteamScreenshotFinder, SystemClock, TinySkiaRenderer,
+    XdgLinkOpener,
 };
 
 /// Serviços disponíveis para as camadas de apresentação.
@@ -32,6 +33,7 @@ pub struct Services {
     pub check_updates: Arc<CheckForUpdates>,
     pub configure_updates: Arc<ConfigureUpdates>,
     pub install_update: Arc<InstallUpdate>,
+    pub backgrounds: Arc<PreviewBackgrounds>,
 }
 
 impl Services {
@@ -82,6 +84,10 @@ impl Services {
                     paths.update_cache_dir.clone(),
                 )),
                 Arc::new(XdgLinkOpener),
+            )),
+            backgrounds: Arc::new(PreviewBackgrounds::new(
+                Arc::new(SteamScreenshotFinder::from_env()),
+                Arc::new(ImageCrateLoader),
             )),
         }
     }

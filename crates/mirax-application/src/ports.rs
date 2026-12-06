@@ -1,6 +1,8 @@
 //! Portas: contratos que a aplicação exige do mundo externo.
 //! Cada trait tem uma única responsabilidade (Segregação de Interfaces).
 
+use std::path::{Path, PathBuf};
+
 use mirax_domain::{AppState, Crosshair, Preset, ReleaseInfo, Version};
 
 #[derive(Debug, thiserror::Error)]
@@ -135,4 +137,27 @@ pub trait LinkOpener: Send + Sync {
 pub trait Clock: Send + Sync {
     /// Agora, em segundos Unix.
     fn now(&self) -> u64;
+}
+
+// --- Fundos da prévia -------------------------------------------------------
+
+/// Imagem RGBA comum (alfa **não** pré-multiplicado), linha a linha.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DecodedImage {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+/// Decodifica imagens (PNG/JPG) para usar como fundo da prévia.
+/// `max_side` reduz a imagem (mantendo a proporção) se ela for maior.
+pub trait ImageLoader: Send + Sync {
+    fn load_file(&self, path: &Path, max_side: Option<u32>) -> Result<DecodedImage, PortError>;
+    fn decode(&self, bytes: &[u8], max_side: Option<u32>) -> Result<DecodedImage, PortError>;
+}
+
+/// Encontra capturas de tela de jogo salvas pelo usuário.
+pub trait ScreenshotFinder: Send + Sync {
+    /// Caminhos das capturas, das mais recentes para as mais antigas.
+    fn find(&self) -> Vec<PathBuf>;
 }

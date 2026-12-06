@@ -52,6 +52,16 @@ Onde cada arquivo é usado no projeto:
 | Ícone da janela do editor (embutido) | `png/mirax-icon-256.png` |
 | Marca na barra superior do editor (embutida) | `png/mirax-icon-64.png` |
 | Banner do README | `png/mirax-banner-1280.png` |
+| Fundo "Cena" da prévia do editor (embutido) | `../scene/cena.jpg` |
+
+### Fundo "Cena"
+
+`assets/scene/cena.jpg` (1672×941, JPEG qualidade 88) é uma **imagem original
+gerada por IA para o projeto**, a pedido do autor — um cenário genérico de
+jogo de tiro tático, sem capturas nem arte de jogos existentes. Para trocá-la,
+substitua o arquivo (mesmo nome; JPG, ou PNG mudando a constante
+`SCENE_IMAGE` em `crates/mirax-editor/src/gui/preview.rs`): ela é exibida
+cobrindo a prévia, recortada no centro.
 
 PNGs gerados com `resvg` (ex.: `resvg -w 256 -h 256 mirax-icon.svg mirax-icon-256.png`).
 

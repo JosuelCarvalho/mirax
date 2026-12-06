@@ -8,6 +8,7 @@ mod app;
 mod brand;
 mod overlay_status;
 mod preview;
+mod scene_view;
 mod sections;
 mod sidebar;
 mod theme;

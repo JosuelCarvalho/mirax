@@ -37,18 +37,16 @@ Os dois conversam apenas por um arquivo: `~/.config/mirax/state.json`.
 - **Presets** embutidos + presets do usuário.
 - **Códigos de partilha** (`MRX1-…`; códigos antigos `RET1-…` continuam aceitos) para trocar miras com amigos.
 - Mostrar/ocultar por **atalho de teclado** (`mirax toggle`).
+- **Prévia ao vivo** sobre fundos de teste: **Cena** (cenário de jogo tático),
+  **Minhas capturas** (suas capturas do CS2 feitas com F12 na Steam, ou
+  qualquer PNG/JPG), escuro, claro e xadrez. Arraste o cenário para testar a
+  mira sobre pontos diferentes e role para aproximar; a mira fica no centro,
+  como no jogo.
 - **Iniciar com a sessão** (autostart XDG).
 - Overlay **click-through**: o mouse atravessa a mira.
 - **Ícone na bandeja** (área de status do COSMIC): feche o editor e a mira
   continua; pelo ícone dá para mostrar/esconder, trocar de preset, reabrir o
   editor ou sair.
-
-## Capturas de tela
-
-> _Em breve._
->
-> `docs/screenshots/editor.png` — editor
-> `docs/screenshots/overlay.png` — overlay em jogo
 
 ## Capturas de tela
 
@@ -267,6 +265,13 @@ Arquitetura e decisões de projeto: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.m
 Como contribuir: [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md).
 Identidade visual: [`assets/brand/BRAND.md`](assets/brand/BRAND.md).
 Histórico de versões: [`CHANGELOG.md`](CHANGELOG.md).
+
+## Créditos das imagens
+
+- Identidade visual (ícones, logo, banner): criada para o projeto — veja
+  [`assets/brand/BRAND.md`](assets/brand/BRAND.md).
+- Fundo "Cena" da prévia (`assets/scene/cena.jpg`): imagem original gerada
+  por IA para o Mirax; não usa capturas nem arte de nenhum jogo.
 
 ## Licença
 

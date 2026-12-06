@@ -34,6 +34,10 @@ Primeira versão pública.
   Releases: verificação diária opcional, notas da versão, instalação com um
   clique (`.deb` via `pkexec`, `.tar.gz` em `~/.local`), conferência
   SHA-256 e reinício automático do overlay.
+- Prévia com fundos **Cena** (imagem original gerada por IA), **Minhas
+  capturas** (capturas do CS2 feitas com F12 na Steam, detectadas
+  automaticamente, ou qualquer PNG/JPG), Escuro, Claro e Xadrez; o cenário
+  pode ser arrastado e aproximado com a roda do mouse.
 - Rotação agora fica na seção "Mira"; a antiga seção "Posição" virou
   "Posição e tamanho".
 - Pacotes de release: `.deb` (recomendado) e `.tar.gz` com `install.sh`,
