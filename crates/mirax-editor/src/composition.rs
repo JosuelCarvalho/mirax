@@ -2,15 +2,22 @@
 //! concretos da infraestrutura. Todo o resto (CLI e GUI) enxerga apenas os
 //! casos de uso e as portas da camada de aplicação.
 
-use std::sync::Arc;
+use std::{
+    os::unix::process::CommandExt,
+    process::{Command, Stdio},
+    sync::Arc,
+};
 
 use mirax_application::{
-    Autostart, ControlOverlay, CrosshairRenderer, EditCrosshair, ManagePresets, OverlayProcess,
-    PresetRepository, ShareCodec, ShareCrosshair, StateRepository, ToggleVisibility,
+    Autostart, CheckForUpdates, ConfigureUpdates, ControlOverlay, CrosshairRenderer, EditCrosshair,
+    InstallUpdate, ManagePresets, OverlayProcess, PresetRepository, ShareCodec, ShareCrosshair,
+    StateRepository, ToggleVisibility, UpdatePrefsRepository,
 };
+use mirax_domain::Version;
 use mirax_infrastructure::{
-    legacy, AppPaths, Base64ShareCodec, DesktopFileAutostart, JsonPresetRepository,
-    JsonStateRepository, PidFileOverlayProcess, TinySkiaRenderer,
+    legacy, AppPaths, Base64ShareCodec, DesktopFileAutostart, GitHubReleaseSource,
+    JsonPresetRepository, JsonStateRepository, JsonUpdatePrefsRepository, PidFileOverlayProcess,
+    SelfUpdater, SystemClock, TinySkiaRenderer, XdgLinkOpener,
 };
 
 /// Serviços disponíveis para as camadas de apresentação.
@@ -22,6 +29,9 @@ pub struct Services {
     pub share: Arc<ShareCrosshair>,
     pub overlay: Arc<ControlOverlay>,
     pub renderer: Arc<dyn CrosshairRenderer>,
+    pub check_updates: Arc<CheckForUpdates>,
+    pub configure_updates: Arc<ConfigureUpdates>,
+    pub install_update: Arc<InstallUpdate>,
 }
 
 impl Services {
@@ -50,6 +60,8 @@ impl Services {
             overlay_bin,
         ));
         let renderer: Arc<dyn CrosshairRenderer> = Arc::new(TinySkiaRenderer::new());
+        let update_prefs: Arc<dyn UpdatePrefsRepository> =
+            Arc::new(JsonUpdatePrefsRepository::new(paths.updates_file.clone()));
 
         Self {
             edit: Arc::new(EditCrosshair::new(state_repo.clone())),
@@ -58,6 +70,39 @@ impl Services {
             share: Arc::new(ShareCrosshair::new(codec)),
             overlay: Arc::new(ControlOverlay::new(process, autostart)),
             renderer,
+            check_updates: Arc::new(CheckForUpdates::new(
+                Arc::new(GitHubReleaseSource::new()),
+                update_prefs.clone(),
+                Arc::new(SystemClock),
+                current_version(),
+            )),
+            configure_updates: Arc::new(ConfigureUpdates::new(update_prefs)),
+            install_update: Arc::new(InstallUpdate::new(
+                Arc::new(SelfUpdater::for_current_process(
+                    paths.update_cache_dir.clone(),
+                )),
+                Arc::new(XdgLinkOpener),
+            )),
         }
     }
+}
+
+/// Versão deste binário (do `Cargo.toml` do workspace).
+pub fn current_version() -> Version {
+    Version::parse(env!("CARGO_PKG_VERSION")).expect("versão do crate é semver")
+}
+
+/// Abre de novo o editor (já atualizado) num processo destacado, depois que
+/// este fechar. Usado após instalar uma atualização.
+pub fn relaunch_editor() -> Result<(), String> {
+    Command::new("sh")
+        .args(["-c", "sleep 1; exec \"$0\""])
+        .arg(AppPaths::editor_binary())
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }

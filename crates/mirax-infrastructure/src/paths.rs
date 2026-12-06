@@ -8,6 +8,10 @@ pub struct AppPaths {
     pub presets_file: PathBuf,
     pub pid_file: PathBuf,
     pub autostart_file: PathBuf,
+    /// Preferências do atualizador.
+    pub updates_file: PathBuf,
+    /// Downloads temporários do atualizador.
+    pub update_cache_dir: PathBuf,
 }
 
 impl AppPaths {
@@ -18,6 +22,11 @@ impl AppPaths {
         Self {
             state_file: config_dir.join("state.json"),
             presets_file: config_dir.join("presets.json"),
+            updates_file: config_dir.join("updates.json"),
+            update_cache_dir: dirs::cache_dir()
+                .unwrap_or_else(std::env::temp_dir)
+                .join("mirax")
+                .join("updates"),
             pid_file: runtime.join("mirax-overlay.pid"),
             autostart_file: config_root.join("autostart").join("mirax-overlay.desktop"),
             config_dir,

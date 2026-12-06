@@ -8,6 +8,13 @@
 //! - clique esquerdo: abrir o editor;
 //! - clique do meio: mostrar/esconder a mira;
 //! - clique direito: menu (ver [`menu::build`]).
+//!
+//! Atualizações: uma thread de fundo pergunta ao caso de uso
+//! [`CheckForUpdates`] a cada hora (ele mesmo limita as consultas à rede a
+//! uma por dia e respeita a opção "verificar automaticamente"). Havendo
+//! versão nova, o menu ganha "⬆ Atualizar para vX.Y.Z"; ao clicar, a
+//! instalação roda em outra thread e, se der certo, o overlay pede para ser
+//! reiniciado com a versão nova (flag `restart`).
 
 mod icon;
 mod menu;
@@ -17,14 +24,20 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
 use std::thread;
+use std::time::Duration;
 
 use ksni::blocking::{Handle, TrayMethods};
 use mirax_application::{
-    CrosshairRenderer, EditCrosshair, ManagePresets, OpenEditor, ToggleVisibility, Visibility,
+    CheckForUpdates, CrosshairRenderer, EditCrosshair, InstallOutcome, InstallUpdate,
+    ManagePresets, OpenEditor, ToggleVisibility, Visibility,
 };
-use mirax_domain::{AppState, Preset};
+use mirax_domain::{AppState, Preset, ReleaseInfo};
 
-use menu::{Action, Entry};
+use menu::{Action, Entry, UpdateItem};
+
+/// Frequência com que a thread de fundo pergunta por atualizações (a ida
+/// à rede em si acontece no máximo uma vez por dia).
+const UPDATE_POLL: Duration = Duration::from_secs(60 * 60);
 
 /// Identificador estável do item.
 const ID: &str = "mirax";
@@ -42,6 +55,26 @@ pub struct TrayServices {
     pub presets: ManagePresets,
     pub open_editor: OpenEditor,
     pub renderer: Arc<dyn CrosshairRenderer>,
+    pub check_updates: Arc<CheckForUpdates>,
+    pub install_update: Arc<InstallUpdate>,
+}
+
+/// Sinais da bandeja para o laço principal do overlay.
+#[derive(Clone, Default)]
+pub struct TrayFlags {
+    /// "Sair" escolhido.
+    pub quit: Arc<AtomicBool>,
+    /// Atualização instalada: sair e iniciar o overlay novo.
+    pub restart: Arc<AtomicBool>,
+}
+
+/// Situação da atualização dentro da bandeja.
+#[derive(Debug, Clone, Default)]
+enum UpdateState {
+    #[default]
+    None,
+    Available(ReleaseInfo),
+    Installing(ReleaseInfo),
 }
 
 /// Falha ao registrar o ícone (sem barramento de sessão, sem watcher SNI…).
@@ -83,23 +116,37 @@ impl TrayNotifier {
     }
 }
 
-/// Registra o ícone na bandeja. `quit` é ligado quando o usuário escolhe "Sair".
+/// Registra o ícone na bandeja. `flags.quit` é ligado quando o usuário
+/// escolhe "Sair"; `flags.restart`, depois de instalar uma atualização.
 pub fn spawn(
     services: TrayServices,
     initial: AppState,
-    quit: Arc<AtomicBool>,
+    flags: TrayFlags,
 ) -> Result<TrayHandle, TrayError> {
+    let check_updates = services.check_updates.clone();
     let mut tray = MiraxTray {
         services,
-        quit,
+        flags,
         state: initial,
         presets: Vec::new(),
         icons: Vec::new(),
+        update: UpdateState::None,
+        status: None,
+        handle: None,
     };
     tray.reload_presets();
     tray.render_icons();
 
     let handle = tray.spawn().map_err(|e| TrayError(e.to_string()))?;
+    let own = handle.clone();
+    handle.update(move |t| t.handle = Some(own));
+
+    let checker = handle.clone();
+    thread::Builder::new()
+        .name("mirax-updates".into())
+        .spawn(move || check_updates_periodically(check_updates, checker))
+        .map_err(|e| TrayError(e.to_string()))?;
+
     let (tx, rx) = mpsc::channel();
     let updater = handle.clone();
     thread::Builder::new()
@@ -125,12 +172,34 @@ fn forward_updates(rx: Receiver<AppState>, handle: Handle<MiraxTray>) {
     }
 }
 
+/// Pergunta por atualizações agora e depois a cada [`UPDATE_POLL`].
+/// Erros (sem rede etc.) só vão para o log: nunca derrubam o overlay.
+fn check_updates_periodically(uc: Arc<CheckForUpdates>, handle: Handle<MiraxTray>) {
+    loop {
+        match uc.execute(false) {
+            Ok(Some(release)) => {
+                if handle.update(|t| t.offer_update(release)).is_none() {
+                    break;
+                }
+            }
+            Ok(None) => {}
+            Err(e) => eprintln!("mirax-overlay: não foi possível verificar atualizações ({e})"),
+        }
+        thread::sleep(UPDATE_POLL);
+    }
+}
+
 struct MiraxTray {
     services: TrayServices,
-    quit: Arc<AtomicBool>,
+    flags: TrayFlags,
     state: AppState,
     presets: Vec<Preset>,
     icons: Vec<ksni::Icon>,
+    update: UpdateState,
+    /// Mensagem curta mostrada na dica do ícone (resultado da atualização).
+    status: Option<String>,
+    /// O próprio serviço, para as threads de instalação avisarem o fim.
+    handle: Option<Handle<MiraxTray>>,
 }
 
 impl MiraxTray {
@@ -163,6 +232,80 @@ impl MiraxTray {
             .collect();
     }
 
+    fn offer_update(&mut self, release: ReleaseInfo) {
+        if !matches!(self.update, UpdateState::Installing(_)) {
+            self.update = UpdateState::Available(release);
+        }
+    }
+
+    fn update_item(&self) -> Option<UpdateItem> {
+        match &self.update {
+            UpdateState::None => None,
+            UpdateState::Available(r) => Some(UpdateItem::Available(r.version)),
+            UpdateState::Installing(r) => Some(UpdateItem::Busy(format!(
+                "Atualizando para v{}…",
+                r.version
+            ))),
+        }
+    }
+
+    /// Instala em outra thread (o download e a senha do administrador podem
+    /// demorar); o resultado volta por [`Self::install_finished`].
+    fn start_install(&mut self) {
+        let UpdateState::Available(release) = &self.update else {
+            return;
+        };
+        let (Some(handle), release) = (self.handle.clone(), release.clone()) else {
+            return;
+        };
+        self.update = UpdateState::Installing(release.clone());
+        self.status = Some(format!("Baixando a versão {}…", release.version));
+        let uc = self.services.install_update.clone();
+        let spawned = thread::Builder::new()
+            .name("mirax-instalar".into())
+            .spawn(move || {
+                let result = uc.execute(&release).map_err(|e| e.to_string());
+                handle.update(move |t| t.install_finished(release, result));
+            });
+        if let Err(e) = spawned {
+            self.install_finished_err(format!("não foi possível iniciar a atualização ({e})"));
+        }
+    }
+
+    fn install_finished(&mut self, release: ReleaseInfo, result: Result<InstallOutcome, String>) {
+        match result {
+            Ok(InstallOutcome::Installed(v)) => {
+                self.update = UpdateState::None;
+                self.status = Some(format!("Mirax atualizado para a versão {v}. Reiniciando…"));
+                eprintln!("mirax-overlay: atualizado para {v}; reiniciando");
+                self.flags.restart.store(true, Ordering::SeqCst);
+                self.flags.quit.store(true, Ordering::SeqCst);
+            }
+            Ok(InstallOutcome::Manual { .. }) => {
+                self.status = Some(
+                    "Esta instalação não se atualiza sozinha. Baixe a versão nova na página que abrimos."
+                        .into(),
+                );
+                if let Err(e) = self.services.install_update.open_page(&release) {
+                    eprintln!("mirax-overlay: não foi possível abrir a página ({e})");
+                }
+                self.update = UpdateState::Available(release);
+            }
+            Err(e) => {
+                self.update = UpdateState::Available(release);
+                self.install_finished_err(e);
+            }
+        }
+    }
+
+    fn install_finished_err(&mut self, error: String) {
+        eprintln!("mirax-overlay: falha ao atualizar ({error})");
+        self.status = Some(format!("Não foi possível atualizar: {error}"));
+        if let UpdateState::Installing(r) = &self.update {
+            self.update = UpdateState::Available(r.clone());
+        }
+    }
+
     fn perform(&mut self, action: Action) {
         let result = match action {
             Action::OpenEditor => self.services.open_editor.execute(),
@@ -189,8 +332,12 @@ impl MiraxTray {
                     }),
                 None => Ok(()),
             },
+            Action::InstallUpdate => {
+                self.start_install();
+                Ok(())
+            }
             Action::Quit => {
-                self.quit.store(true, Ordering::SeqCst);
+                self.flags.quit.store(true, Ordering::SeqCst);
                 Ok(())
             }
         };
@@ -220,6 +367,12 @@ fn to_ksni(entries: Vec<Entry>) -> Vec<ksni::MenuItem<MiraxTray>> {
                 label,
                 checked,
                 activate: Box::new(move |t: &mut MiraxTray| t.perform(action.clone())),
+                ..Default::default()
+            }
+            .into(),
+            Entry::Disabled { label } => StandardItem {
+                label,
+                enabled: false,
                 ..Default::default()
             }
             .into(),
@@ -259,10 +412,19 @@ impl ksni::Tray for MiraxTray {
     fn tool_tip(&self) -> ksni::ToolTip {
         ksni::ToolTip {
             title: TITLE.into(),
-            description: if self.state.overlay.visible {
-                "Mira visível".into()
-            } else {
-                "Mira oculta".into()
+            description: {
+                let visibility = if self.state.overlay.visible {
+                    "Mira visível"
+                } else {
+                    "Mira oculta"
+                };
+                match (&self.status, &self.update) {
+                    (Some(status), _) => format!("{visibility}\n{status}"),
+                    (None, UpdateState::Available(r)) => {
+                        format!("{visibility}\nVersão {} disponível", r.version)
+                    }
+                    _ => visibility.into(),
+                }
             },
             ..Default::default()
         }
@@ -283,6 +445,7 @@ impl ksni::Tray for MiraxTray {
             self.state.overlay.visible,
             &self.presets,
             &self.state.crosshair,
+            self.update_item().as_ref(),
         ))
     }
 

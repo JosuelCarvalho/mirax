@@ -34,6 +34,13 @@ eframe = "0.29"
 # `async-io` (sem tokio); zbus em Rust puro, sem libdbus.
 ksni = { version = "0.3.8", default-features = false, features = ["blocking", "async-io"] }
 
+# Atualizador (infraestrutura): HTTP com rustls (sem OpenSSL do sistema),
+# verificação SHA-256 e extração do .tar.gz da release.
+ureq = { version = "2", default-features = false, features = ["tls"] }
+sha2 = "0.10"
+flate2 = "1"
+tar = "0.4"
+
 [profile.release]
 lto = "thin"
 codegen-units = 1

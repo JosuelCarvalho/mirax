@@ -10,12 +10,16 @@ pub mod use_cases;
 
 pub use error::{AppError, AppResult};
 pub use ports::{
-    Autostart, CrosshairRenderer, EditorLauncher, OverlayProcess, PortError, PresetRepository,
-    RenderedImage, ShareCodec, StateRepository,
+    Autostart, Clock, CrosshairRenderer, EditorLauncher, InstallOutcome, LinkOpener,
+    OverlayProcess, PortError, PresetRepository, ReleaseSource, RenderedImage, ShareCodec,
+    StateRepository, UpdateInstaller, UpdatePrefs, UpdatePrefsRepository,
 };
 pub use use_cases::{
+    check_for_updates::{CheckForUpdates, CHECK_INTERVAL_SECS},
+    configure_updates::ConfigureUpdates,
     control_overlay::ControlOverlay,
     edit_crosshair::EditCrosshair,
+    install_update::InstallUpdate,
     manage_presets::ManagePresets,
     open_editor::OpenEditor,
     share_crosshair::ShareCrosshair,

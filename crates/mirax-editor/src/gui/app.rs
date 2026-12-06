@@ -11,7 +11,8 @@ use super::{
     overlay_status::OverlayStatus,
     preview::PreviewPanel,
     sections::{
-        color::ColorSection, overlay, position, presets::PresetsSection, shape, share::ShareSection,
+        color::ColorSection, overlay, position, presets::PresetsSection, shape,
+        share::ShareSection, updates::UpdatesSection,
     },
     sidebar::{sidebar, Section},
     theme,
@@ -53,6 +54,7 @@ pub struct EditorApp {
     color: ColorSection,
     presets: PresetsSection,
     share: ShareSection,
+    updates: UpdatesSection,
     toasts: Toasts,
     /// Marca do Mirax na barra superior (ausente se o PNG não decodificar).
     mark: Option<egui::TextureHandle>,
@@ -96,6 +98,7 @@ impl EditorApp {
             color: ColorSection::default(),
             presets: PresetsSection::new(&services.presets, &mut toasts),
             share: ShareSection::default(),
+            updates: UpdatesSection::new(&services),
             toasts,
             mark: brand::load_mark(&cc.egui_ctx),
             services,
@@ -298,13 +301,16 @@ impl EditorApp {
                 &mut self.toasts,
             ),
             Section::Partilhar => self.share.ui(ui, &self.services.share, c, &mut self.toasts),
-            Section::Overlay => overlay::ui(
-                ui,
-                &self.services.overlay,
-                &mut self.overlay_status,
-                &mut self.state.overlay,
-                &mut self.toasts,
-            ),
+            Section::Overlay => {
+                overlay::ui(
+                    ui,
+                    &self.services.overlay,
+                    &mut self.overlay_status,
+                    &mut self.state.overlay,
+                    &mut self.toasts,
+                );
+                self.updates.ui(ui, &self.services, &mut self.toasts);
+            }
         }
     }
 
@@ -378,6 +384,7 @@ impl eframe::App for EditorApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll_external_changes(ctx);
         self.overlay_status.poll_if_due(ctx, &self.services.overlay);
+        self.updates.poll(ctx, &mut self.toasts);
         self.handle_shortcuts(ctx);
 
         let before = self.state.clone();

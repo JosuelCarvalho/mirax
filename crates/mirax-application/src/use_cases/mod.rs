@@ -1,5 +1,8 @@
+pub mod check_for_updates;
+pub mod configure_updates;
 pub mod control_overlay;
 pub mod edit_crosshair;
+pub mod install_update;
 pub mod manage_presets;
 pub mod open_editor;
 pub mod share_crosshair;

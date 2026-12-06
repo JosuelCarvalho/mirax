@@ -193,6 +193,36 @@ Para mostrar/ocultar a mira com uma tecla (útil durante o jogo):
 Em outros ambientes (KDE, Sway, Hyprland) o processo é análogo: associe o
 comando `mirax toggle` a uma tecla.
 
+## Atualizações
+
+O Mirax avisa quando sai uma versão nova e se atualiza com um clique:
+
+- **No editor**: *Overlay › Atualizações* mostra a versão instalada, o botão
+  **Verificar agora**, as novidades da versão nova e **Atualizar agora**.
+- **Na bandeja**: quando há versão nova, o menu ganha o item
+  **⬆ Atualizar para vX.Y.Z**.
+
+Como funciona:
+
+- A verificação automática acontece **no máximo uma vez por dia** e pode ser
+  desligada (*Verificar automaticamente*). "Verificar agora" sempre consulta.
+- O pacote certo é escolhido pelo jeito que você instalou:
+  - **`.deb`** (`/usr/bin`): baixa o `.deb` novo e instala com
+    `pkexec apt-get` — o sistema pede sua senha numa janela;
+  - **`install.sh`** (`~/.local/bin`): baixa o `.tar.gz` e troca os
+    programas no lugar, sem senha;
+  - **compilado do código-fonte** (ou outro lugar): não se atualiza sozinho;
+    o Mirax abre a página da versão para você baixar.
+- Todo download é conferido com o `SHA256SUMS` publicado na mesma versão;
+  se não bater, o arquivo é descartado e nada é instalado.
+- Depois de instalar, a mira reinicia sozinha já na versão nova.
+
+**Privacidade**: o Mirax só faz consultas à API pública do GitHub
+(`api.github.com/repos/JosuelCarvalho/mirax/releases/latest`) e baixa os
+arquivos da release, com um identificador genérico (`mirax-updater/<versão>`).
+Nenhum dado seu é enviado. Desligue *Verificar automaticamente* para que ele
+só consulte quando você pedir.
+
 ## Jogando com gamescope (ex.: CS2)
 
 O overlay é uma superfície do **compositor** (camada `overlay`), desenhada acima

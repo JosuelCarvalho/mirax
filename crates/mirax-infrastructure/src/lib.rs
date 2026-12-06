@@ -16,6 +16,7 @@ mod procfs;
 pub mod renderer;
 pub mod share_codec;
 pub mod state_json;
+pub mod update;
 pub mod watcher;
 
 pub use autostart::DesktopFileAutostart;
@@ -27,4 +28,7 @@ pub use process::PidFileOverlayProcess;
 pub use renderer::TinySkiaRenderer;
 pub use share_codec::Base64ShareCodec;
 pub use state_json::JsonStateRepository;
+pub use update::{
+    GitHubReleaseSource, JsonUpdatePrefsRepository, SelfUpdater, SystemClock, XdgLinkOpener,
+};
 pub use watcher::FileChangeDetector;

@@ -43,7 +43,7 @@ flowchart TB
 |-----------------|--------------------------------------|--------------------|------------------------------------------------------|
 | Domínio         | `mirax-domain`                       | nada               | nenhuma                                              |
 | Aplicação       | `mirax-application`                  | domínio            | `thiserror`                                          |
-| Infraestrutura  | `mirax-infrastructure`               | domínio, aplicação | `serde`, `serde_json`, `base64`, `dirs`, `tiny-skia` |
+| Infraestrutura  | `mirax-infrastructure`               | domínio, aplicação | `serde`, `serde_json`, `base64`, `dirs`, `tiny-skia`, `ureq`, `sha2`, `flate2`, `tar` |
 | Overlay         | `mirax-overlay` (bin `mirax-overlay`)| todas              | `smithay-client-toolkit`, `ksni`                     |
 | Editor + CLI    | `mirax-editor` (bin `mirax`)         | todas              | `eframe`                                             |
 
@@ -387,6 +387,56 @@ sobrescrever nada e sem alterar nem apagar o diretório antigo).
   `Crosshair::sanitized`.
 - O mesmo `CrosshairDto` serve à persistência e aos códigos de partilha, com
   uma única fonte de verdade para o formato.
+
+## Atualizações
+
+```mermaid
+flowchart LR
+    ui["Editor (cartão Atualizações)<br/>Bandeja (item ⬆ Atualizar)"] --> check["CheckForUpdates"]
+    ui --> install["InstallUpdate"]
+    check --> src["ReleaseSource<br/>(GitHubReleaseSource)"]
+    check --> prefs["UpdatePrefsRepository<br/>(updates.json)"]
+    check --> clock["Clock<br/>(SystemClock)"]
+    install --> inst["UpdateInstaller<br/>(SelfUpdater)"]
+    install --> links["LinkOpener<br/>(xdg-open)"]
+```
+
+- **Domínio**: `Version` (semver `x.y.z`, aceita `v0.2.0`, ordem numérica) e
+  `ReleaseInfo`/`ReleaseAsset`.
+- **Aplicação**: `CheckForUpdates` consulta a fonte no máximo a cada 24 h
+  (salvo `force`, usado por "Verificar agora") e só devolve releases mais
+  novas que a versão do binário; dentro do intervalo responde com a release
+  lembrada em `UpdatePrefs.latest`. `ConfigureUpdates` liga/desliga a
+  verificação automática. `InstallUpdate` delega à porta `UpdateInstaller`.
+- **Infraestrutura** (`mirax-infrastructure/src/update/`):
+  - `GitHubReleaseSource` — `GET /repos/JosuelCarvalho/mirax/releases/latest`
+    com `ureq` + rustls, User-Agent `mirax-updater/<versão>`, timeout curto;
+    404 = sem release;
+  - `InstallKind` — pelo `current_exe`: `~/.local/bin` → `.tar.gz`,
+    `/usr/bin` → `.deb`, outro → só abre a página da release;
+  - `SelfUpdater` — escolhe o arquivo (`assets.rs`), baixa para
+    `~/.cache/mirax/updates/`, confere com o `SHA256SUMS` (`checksum.rs`,
+    `sha2`) e instala: `LocalTarballInstaller` (extrai com `flate2` + `tar`
+    e troca os binários por `rename` atômico; atualiza ícones e o atalho se
+    existirem) ou `DebInstaller` (`pkexec apt-get install`);
+  - `JsonUpdatePrefsRepository` — `~/.config/mirax/updates.json`.
+- **Reinício**: no overlay, a bandeja liga a flag `restart`; o laço sai, o
+  pid-file é liberado e um `sh -c 'sleep 1; exec mirax-overlay'` destacado
+  inicia a versão nova. No editor, `ControlOverlay::restart` reinicia o
+  overlay e o cartão oferece "Reabrir o editor".
+
+**Contrato de nomes** dos arquivos de cada release (garantido por
+`scripts/package.sh`, `cargo deb` e `release.yml`; testado em
+`update/assets.rs`):
+
+| Arquivo                                | Uso                         |
+|----------------------------------------|-----------------------------|
+| `mirax-<versão>-x86_64-linux.tar.gz`   | instalações em `~/.local`   |
+| `mirax_<versão>-1_amd64.deb`           | instalações pelo `.deb`     |
+| `SHA256SUMS`                           | verificação dos dois acima  |
+
+O `.tar.gz` tem um diretório raiz `mirax-<versão>-x86_64-linux/` com
+`bin/mirax` e `bin/mirax-overlay`.
 
 ## Empacotamento e releases
 

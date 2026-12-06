@@ -1,10 +1,13 @@
 //! Implementações em memória das portas, só para testes.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
-use mirax_domain::{AppState, Preset};
+use mirax_domain::{AppState, Preset, ReleaseInfo, Version};
 
-use crate::ports::{PortError, PresetRepository, StateRepository};
+use crate::ports::{
+    Clock, PortError, PresetRepository, StateRepository, UpdatePrefs, UpdatePrefsRepository,
+};
 
 #[derive(Default)]
 pub struct InMemoryState(pub Mutex<AppState>);
@@ -40,5 +43,55 @@ impl PresetRepository for InMemoryPresets {
             return Err(PortError::NotFound(name.to_owned()));
         }
         Ok(())
+    }
+}
+
+/// Preferências de atualização em memória.
+pub struct InMemoryUpdatePrefs(Mutex<UpdatePrefs>);
+
+impl InMemoryUpdatePrefs {
+    pub fn new(prefs: UpdatePrefs) -> Self {
+        Self(Mutex::new(prefs))
+    }
+    pub fn get(&self) -> UpdatePrefs {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+impl UpdatePrefsRepository for InMemoryUpdatePrefs {
+    fn load(&self) -> Result<UpdatePrefs, PortError> {
+        Ok(self.get())
+    }
+    fn save(&self, prefs: &UpdatePrefs) -> Result<(), PortError> {
+        *self.0.lock().unwrap() = prefs.clone();
+        Ok(())
+    }
+}
+
+/// Relógio ajustável.
+pub struct FakeClock(AtomicU64);
+
+impl FakeClock {
+    pub fn new(now: u64) -> Self {
+        Self(AtomicU64::new(now))
+    }
+    pub fn set(&self, now: u64) {
+        self.0.store(now, Ordering::SeqCst);
+    }
+}
+
+impl Clock for FakeClock {
+    fn now(&self) -> u64 {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
+/// Release de exemplo com a versão dada.
+pub fn release(version: &str) -> ReleaseInfo {
+    ReleaseInfo {
+        version: Version::parse(version).unwrap(),
+        notes: format!("Notas da {version}"),
+        page_url: format!("https://example.invalid/releases/v{version}"),
+        assets: Vec::new(),
     }
 }

@@ -30,6 +30,12 @@ Primeira versão pública.
 - **Iniciar com a sessão** (autostart XDG).
 - Identidade visual **Mirax** (ícones hicolor, ícone simbólico da bandeja,
   ícone da janela e marca no editor).
+- **Atualizações dentro do app** (editor e bandeja) a partir das GitHub
+  Releases: verificação diária opcional, notas da versão, instalação com um
+  clique (`.deb` via `pkexec`, `.tar.gz` em `~/.local`), conferência
+  SHA-256 e reinício automático do overlay.
+- Rotação agora fica na seção "Mira"; a antiga seção "Posição" virou
+  "Posição e tamanho".
 - Pacotes de release: `.deb` (recomendado) e `.tar.gz` com `install.sh`,
   com `SHA256SUMS`.
 

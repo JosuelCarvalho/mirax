@@ -5,7 +5,8 @@
 #
 # A versão vem de [workspace.package] no Cargo.toml.
 #
-# Contrato de nomes (usado pelo release.yml e pelo atualizador do app):
+# Contrato de nomes (usado pelo release.yml e pelo atualizador do app,
+# crates/mirax-infrastructure/src/update/assets.rs):
 #   mirax-<versão>-x86_64-linux.tar.gz   pacote para ~/.local (install.sh)
 #   mirax_<versão>-1_amd64.deb           pacote Debian (cargo deb -p mirax-editor)
 #   SHA256SUMS                           formato do sha256sum: "<hash>  <arquivo>"

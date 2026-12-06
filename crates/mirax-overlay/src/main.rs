@@ -14,6 +14,12 @@
 //!   descartando o guard normalmente.
 //! - Encerramento por **sinal**: o processo morre e o arquivo de PID fica para
 //!   trás; o `PidFile::acquire` seguinte detecta o PID obsoleto e o reaproveita.
+//!
+//! ## Reinício após atualização
+//!
+//! Quando a bandeja instala uma versão nova, o laço sai como em "Sair"; depois
+//! de liberar o arquivo de PID, `main` dispara um processo destacado
+//! (`sh -c 'sleep 1; exec <mirax-overlay>'`) que inicia o binário novo.
 
 mod controller;
 mod frame;
@@ -21,24 +27,27 @@ mod tray;
 mod wayland;
 
 use std::io::ErrorKind;
+use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
 use mirax_application::{
-    CrosshairRenderer, EditCrosshair, EditorLauncher, ManagePresets, OpenEditor, PresetRepository,
-    StateRepository, ToggleVisibility,
+    CheckForUpdates, CrosshairRenderer, EditCrosshair, EditorLauncher, InstallUpdate,
+    ManagePresets, OpenEditor, PresetRepository, StateRepository, ToggleVisibility,
 };
-use mirax_domain::AppState;
+use mirax_domain::{AppState, Version};
 use mirax_infrastructure::{
-    legacy, AppPaths, FileChangeDetector, JsonPresetRepository, JsonStateRepository, PidFile,
-    ProcessEditorLauncher, TinySkiaRenderer,
+    legacy, AppPaths, FileChangeDetector, GitHubReleaseSource, JsonPresetRepository,
+    JsonStateRepository, JsonUpdatePrefsRepository, PidFile, ProcessEditorLauncher, SelfUpdater,
+    SystemClock, TinySkiaRenderer, XdgLinkOpener,
 };
 
 use controller::{ChangeSource, OverlayController, StateObserver};
-use tray::{TrayHandle, TrayNotifier, TrayServices};
+use tray::{TrayFlags, TrayHandle, TrayNotifier, TrayServices};
 use wayland::{Tick, WaylandError};
 
 /// Intervalo de verificação de alterações no arquivo de estado.
@@ -49,7 +58,7 @@ fn main() -> ExitCode {
     // Configuração do nome antigo (Retícula), se for a primeira execução.
     legacy::migrate_from_reticula_or_warn(&paths, "mirax-overlay");
 
-    let _pid_guard = match PidFile::acquire(&paths.pid_file) {
+    let pid_guard = match PidFile::acquire(&paths.pid_file) {
         Ok(guard) => guard,
         Err(e) if e.kind() == ErrorKind::AlreadyExists => {
             println!("mirax-overlay: o overlay já está em execução.");
@@ -69,18 +78,23 @@ fn main() -> ExitCode {
     let renderer: Arc<dyn CrosshairRenderer> = Arc::new(TinySkiaRenderer::new());
     let mut controller = build_controller(&paths, repo.clone(), renderer.clone());
 
-    let quit = Arc::new(AtomicBool::new(false));
-    let tray = start_tray(&paths, repo, renderer, controller.state(), quit.clone());
+    let flags = TrayFlags::default();
+    let tray = start_tray(&paths, repo, renderer, controller.state(), flags.clone());
     if let Some(tray) = &tray {
         controller.observe(Box::new(tray.notifier()));
     }
 
-    let result = run(controller, paths.pid_file.clone(), quit);
+    let result = run(controller, paths.pid_file.clone(), flags.quit);
     if let Some(tray) = tray {
         tray.shutdown();
     }
 
-    // `_pid_guard` é descartado ao sair de `main`, removendo o arquivo de PID.
+    // Libera o arquivo de PID antes de iniciar o overlay novo.
+    drop(pid_guard);
+    if flags.restart.load(Ordering::SeqCst) {
+        restart_with_new_binary();
+    }
+
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
@@ -121,7 +135,7 @@ fn start_tray(
     repo: Arc<dyn StateRepository>,
     renderer: Arc<dyn CrosshairRenderer>,
     initial: &AppState,
-    quit: Arc<AtomicBool>,
+    flags: TrayFlags,
 ) -> Option<TrayHandle> {
     let presets: Arc<dyn PresetRepository> =
         Arc::new(JsonPresetRepository::new(paths.presets_file.clone()));
@@ -133,8 +147,20 @@ fn start_tray(
         presets: ManagePresets::new(presets),
         open_editor: OpenEditor::new(launcher),
         renderer,
+        check_updates: Arc::new(CheckForUpdates::new(
+            Arc::new(GitHubReleaseSource::new()),
+            Arc::new(JsonUpdatePrefsRepository::new(paths.updates_file.clone())),
+            Arc::new(SystemClock),
+            current_version(),
+        )),
+        install_update: Arc::new(InstallUpdate::new(
+            Arc::new(SelfUpdater::for_current_process(
+                paths.update_cache_dir.clone(),
+            )),
+            Arc::new(XdgLinkOpener),
+        )),
     };
-    match tray::spawn(services, initial.clone(), quit) {
+    match tray::spawn(services, initial.clone(), flags) {
         Ok(handle) => Some(handle),
         Err(e) => {
             eprintln!(
@@ -166,4 +192,30 @@ fn run(
             None => Tick::Idle,
         }
     })
+}
+
+/// Versão deste binário (do `Cargo.toml` do workspace).
+fn current_version() -> Version {
+    Version::parse(env!("CARGO_PKG_VERSION")).expect("versão do crate é semver")
+}
+
+/// Inicia o overlay recém-instalado num processo destacado. O `sleep` dá
+/// tempo deste processo terminar (e o compositor soltar a superfície).
+fn restart_with_new_binary() {
+    let program = AppPaths::overlay_binary();
+    let spawned = Command::new("sh")
+        .args(["-c", "sleep 1; exec \"$0\""])
+        .arg(&program)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0)
+        .spawn();
+    match spawned {
+        Ok(_) => eprintln!(
+            "mirax-overlay: iniciando a versão nova ({})",
+            program.display()
+        ),
+        Err(e) => eprintln!("mirax-overlay: não foi possível reiniciar ({e}); rode: mirax start"),
+    }
 }

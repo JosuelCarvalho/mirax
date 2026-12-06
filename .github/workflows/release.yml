@@ -4,7 +4,8 @@ name: Release
 #   mirax-<versão>-x86_64-linux.tar.gz   (scripts/package.sh)
 #   mirax_<versão>-1_amd64.deb           (cargo deb -p mirax-editor)
 #   SHA256SUMS
-# Esses nomes são um contrato com o atualizador do app: não renomeie.
+# Esses nomes são um contrato com o atualizador do app
+# (crates/mirax-infrastructure/src/update/assets.rs): não renomeie.
 
 on:
   push:

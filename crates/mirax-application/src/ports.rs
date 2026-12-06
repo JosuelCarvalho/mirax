@@ -1,7 +1,7 @@
 //! Portas: contratos que a aplicação exige do mundo externo.
 //! Cada trait tem uma única responsabilidade (Segregação de Interfaces).
 
-use mirax_domain::{AppState, Crosshair, Preset};
+use mirax_domain::{AppState, Crosshair, Preset, ReleaseInfo, Version};
 
 #[derive(Debug, thiserror::Error)]
 pub enum PortError {
@@ -73,4 +73,66 @@ impl RenderedImage {
 /// Rasteriza a mira. O centro da imagem é o centro da tela.
 pub trait CrosshairRenderer: Send + Sync {
     fn render(&self, crosshair: &Crosshair) -> RenderedImage;
+}
+
+// --- Atualizações -----------------------------------------------------------
+
+/// Onde o app descobre a versão mais recente publicada.
+pub trait ReleaseSource: Send + Sync {
+    /// Última release publicada; `Ok(None)` se ainda não houver nenhuma.
+    fn latest(&self) -> Result<Option<ReleaseInfo>, PortError>;
+}
+
+/// Preferências e memória do verificador de atualizações.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpdatePrefs {
+    /// Verificar sozinho (no máximo uma vez por dia).
+    pub auto_check: bool,
+    /// Momento da última consulta bem-sucedida (segundos Unix).
+    pub last_check: Option<u64>,
+    /// Release encontrada na última consulta (evita consultar de novo
+    /// antes do intervalo e ainda assim lembrar que há novidade).
+    pub latest: Option<ReleaseInfo>,
+}
+
+impl Default for UpdatePrefs {
+    fn default() -> Self {
+        Self {
+            auto_check: true,
+            last_check: None,
+            latest: None,
+        }
+    }
+}
+
+/// Persistência de [`UpdatePrefs`].
+pub trait UpdatePrefsRepository: Send + Sync {
+    fn load(&self) -> Result<UpdatePrefs, PortError>;
+    fn save(&self, prefs: &UpdatePrefs) -> Result<(), PortError>;
+}
+
+/// Resultado de uma tentativa de instalação.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InstallOutcome {
+    /// A nova versão foi instalada; os programas precisam ser reiniciados.
+    Installed(Version),
+    /// Esta instalação não pode ser atualizada automaticamente (ex.: build
+    /// de desenvolvimento); o usuário deve baixar pela página da release.
+    Manual { page_url: String },
+}
+
+/// Baixa, confere e instala uma release.
+pub trait UpdateInstaller: Send + Sync {
+    fn install(&self, release: &ReleaseInfo) -> Result<InstallOutcome, PortError>;
+}
+
+/// Abre um endereço no navegador padrão.
+pub trait LinkOpener: Send + Sync {
+    fn open(&self, url: &str) -> Result<(), PortError>;
+}
+
+/// Relógio (injetável para testar intervalos).
+pub trait Clock: Send + Sync {
+    /// Agora, em segundos Unix.
+    fn now(&self) -> u64;
 }

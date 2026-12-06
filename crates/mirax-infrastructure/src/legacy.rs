@@ -90,6 +90,8 @@ mod tests {
             presets_file: config_dir.join("presets.json"),
             pid_file: root.join("mirax-overlay.pid"),
             autostart_file: root.join("autostart").join("mirax-overlay.desktop"),
+            updates_file: config_dir.join("updates.json"),
+            update_cache_dir: root.join("cache"),
             config_dir,
         };
         (root, paths)
