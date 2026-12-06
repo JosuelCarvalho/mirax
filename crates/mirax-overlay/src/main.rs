@@ -33,7 +33,7 @@ use mirax_application::{
 };
 use mirax_domain::AppState;
 use mirax_infrastructure::{
-    AppPaths, FileChangeDetector, JsonPresetRepository, JsonStateRepository, PidFile,
+    legacy, AppPaths, FileChangeDetector, JsonPresetRepository, JsonStateRepository, PidFile,
     ProcessEditorLauncher, TinySkiaRenderer,
 };
 
@@ -46,6 +46,8 @@ const POLL_INTERVAL: Duration = Duration::from_millis(150);
 
 fn main() -> ExitCode {
     let paths = AppPaths::from_env();
+    // Configuração do nome antigo (Retícula), se for a primeira execução.
+    legacy::migrate_from_reticula_or_warn(&paths, "mirax-overlay");
 
     let _pid_guard = match PidFile::acquire(&paths.pid_file) {
         Ok(guard) => guard,

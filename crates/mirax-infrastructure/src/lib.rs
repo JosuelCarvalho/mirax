@@ -7,6 +7,7 @@ mod atomic;
 pub mod autostart;
 mod dto;
 pub mod editor_launcher;
+pub mod legacy;
 pub mod paths;
 pub mod pid_file;
 pub mod presets_json;

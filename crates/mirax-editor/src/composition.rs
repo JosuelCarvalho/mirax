@@ -9,8 +9,8 @@ use mirax_application::{
     PresetRepository, ShareCodec, ShareCrosshair, StateRepository, ToggleVisibility,
 };
 use mirax_infrastructure::{
-    AppPaths, Base64ShareCodec, DesktopFileAutostart, JsonPresetRepository, JsonStateRepository,
-    PidFileOverlayProcess, TinySkiaRenderer,
+    legacy, AppPaths, Base64ShareCodec, DesktopFileAutostart, JsonPresetRepository,
+    JsonStateRepository, PidFileOverlayProcess, TinySkiaRenderer,
 };
 
 /// Serviços disponíveis para as camadas de apresentação.
@@ -25,9 +25,12 @@ pub struct Services {
 }
 
 impl Services {
-    /// Monta o grafo de objetos a partir dos caminhos padrão (XDG).
+    /// Monta o grafo de objetos a partir dos caminhos padrão (XDG),
+    /// importando antes a configuração do nome antigo (Retícula), se houver.
     pub fn from_env() -> Self {
-        Self::build(&AppPaths::from_env())
+        let paths = AppPaths::from_env();
+        legacy::migrate_from_reticula_or_warn(&paths, "mirax");
+        Self::build(&paths)
     }
 
     pub fn build(paths: &AppPaths) -> Self {
