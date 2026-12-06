@@ -66,8 +66,9 @@ O overlay precisa de um **compositor Wayland com `wlr-layer-shell`**:
 > protocolo `wlr-layer-shell`, então o overlay não consegue se posicionar acima
 > das outras janelas. O editor abre normalmente, mas a mira não aparece.
 
-Binários publicados: **Linux x86_64** (glibc). Em outras arquiteturas, compile
-a partir do código-fonte.
+Binários publicados: **Linux x86_64** com **glibc ≥ 2.35** (Ubuntu 22.04+,
+Debian 12+, Pop!\_OS 22.04+, Mint 21+…). Em outras arquiteturas, compile a
+partir do código-fonte.
 
 ## Instalação
 

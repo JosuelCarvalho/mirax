@@ -6,6 +6,11 @@ name: Release
 #   SHA256SUMS
 # Esses nomes são um contrato com o atualizador do app
 # (crates/mirax-infrastructure/src/update/assets.rs): não renomeie.
+#
+# A compilação roda num contêiner ubuntu:22.04 (glibc 2.35), e não direto no
+# ubuntu-latest: os binários ficam presos à glibc de onde foram ligados, e o
+# cargo-deb calcula o `Depends: libc6 (>= …)` a partir deles. A 0.1.0 saiu do
+# ubuntu-latest e exigia glibc 2.43. O passo "Conferir glibc" barra regressões.
 
 on:
   push:
@@ -13,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag a publicar (ex.: v0.1.0). Precisa existir no repositório."
+        description: "Tag a publicar (ex.: v0.1.1). Precisa existir no repositório."
         required: true
 
 permissions:
@@ -23,28 +28,66 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  release:
-    name: Compilar, testar e publicar
+  build:
+    name: Compilar e testar (Ubuntu 22.04)
     runs-on: ubuntu-latest
+    container: ubuntu:22.04
     env:
       TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      # Versão máxima de glibc que os binários podem exigir (Ubuntu 22.04).
+      GLIBC_MAX: "2.35"
+      DEBIAN_FRONTEND: noninteractive
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
+      # Antes do checkout: sem git no contêiner, o actions/checkout baixa um
+      # tarball sem .git. Sem pacotes -dev: o overlay usa Wayland em Rust puro
+      # e o editor carrega libwayland/libxkbcommon/EGL via dlopen. dpkg-dev
+      # traz o dpkg-shlibdeps (usado pelo cargo-deb no $auto); binutils
+      # (objdump) vem com o build-essential.
+      - name: Pacotes do sistema
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates curl git build-essential pkg-config dpkg-dev file xz-utils
+          ldd --version | head -n1
+
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
+      # O workspace pertence a outro usuário dentro do contêiner; sem isto o
+      # git recusa o repositório ("dubious ownership") e o package.sh perde
+      # o mtime do último commit.
+      - name: Liberar o repositório para o git
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Rust (rustup)
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+            | sh -s -- -y --profile minimal --default-toolchain stable -c rustfmt -c clippy
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Versões das ferramentas
+        run: |
+          rustc -vV
+          cargo -V
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: ubuntu-22.04
 
       - name: Versão da tag = versão do Cargo.toml
+        id: version
         run: |
           version="$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version *= *"\([^"]*\)".*/\1/p}' Cargo.toml | head -n1)"
           echo "Cargo.toml: $version — tag: $TAG"
           [ "v$version" = "$TAG" ] || { echo "::error::a tag $TAG não corresponde à versão $version do Cargo.toml"; exit 1; }
           echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Formatação
         run: cargo fmt --all -- --check
@@ -64,6 +107,25 @@ jobs:
       - name: Pacote .tar.gz + SHA256SUMS
         run: ./scripts/package.sh
 
+      - name: Conferir glibc
+        run: |
+          overall=""
+          for bin in target/release/mirax target/release/mirax-overlay; do
+            file "$bin"
+            max="$(objdump -T "$bin" | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)+' | sed 's/^GLIBC_//' | sort -uV | tail -n1)"
+            [ -n "$max" ] || { echo "::error::nenhum símbolo GLIBC_* em $bin"; exit 1; }
+            echo "$bin: maior versão de glibc exigida = $max"
+            if [ "$(printf '%s\n%s\n' "$max" "$GLIBC_MAX" | sort -V | tail -n1)" != "$GLIBC_MAX" ]; then
+              echo "::error::$bin exige glibc $max (> $GLIBC_MAX). Símbolos:"
+              objdump -T "$bin" | grep -E 'GLIBC_[0-9]' | awk '{print $(NF-1), $NF}' | sort -uV
+              exit 1
+            fi
+            overall="$(printf '%s\n%s\n' "$overall" "$max" | sed '/^$/d' | sort -V | tail -n1)"
+          done
+          echo "OK: glibc máxima exigida = $overall (limite $GLIBC_MAX)"
+          echo "Depends do .deb:"
+          dpkg-deb -f dist/mirax_"$VERSION"-1_amd64.deb Depends
+
       - name: Conferir artefatos
         run: |
           cd dist
@@ -72,6 +134,32 @@ jobs:
           test -f "mirax_${VERSION}-1_amd64.deb"
           sha256sum -c SHA256SUMS
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    name: Publicar a release
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+      - name: Conferir artefatos baixados
+        run: |
+          cd dist
+          ls -l
+          sha256sum -c SHA256SUMS
+
+      # Sem checkout: o gh fala com a API via --repo (inclusive --verify-tag).
       - name: Publicar a release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -94,6 +182,7 @@ jobs:
           \`\`\`
 
           Requer um compositor Wayland com \`wlr-layer-shell\` (COSMIC, KDE Plasma, Sway, Hyprland…). GNOME não é suportado.
+          Binários para x86_64 com glibc ≥ 2.35 (Ubuntu 22.04+, Debian 12+, Pop!_OS 22.04+, Mint 21+…).
           Detalhes no [CHANGELOG](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/CHANGELOG.md).
           NOTES
           gh release create "$TAG" \
