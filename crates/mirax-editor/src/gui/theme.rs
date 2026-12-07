@@ -60,9 +60,16 @@ pub fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
     Color32::from_rgb(l(a.r(), b.r()), l(a.g(), b.g()), l(a.b(), b.b()))
 }
 
+/// Aplica o tema do Mirax. O app é sempre escuro: o egui 0.29 segue o tema
+/// do sistema por padrão e guarda um estilo para cada tema, então fixamos a
+/// preferência em escuro e aplicamos o mesmo estilo aos dois (com o sistema
+/// claro, o estilo claro padrão vazava nos botões e campos).
 pub fn apply(ctx: &egui::Context) {
     install_fonts(ctx);
-    ctx.style_mut(|style| {
+    ctx.set_theme(egui::ThemePreference::Dark);
+    // Barra de título nativa escura (no Windows, via DWM; o winit cuida disso).
+    ctx.send_viewport_cmd(egui::ViewportCommand::SetTheme(egui::SystemTheme::Dark));
+    ctx.all_styles_mut(|style| {
         style.text_styles = [
             (TextStyle::Small, FontId::proportional(SIZE_SMALL)),
             (TextStyle::Body, FontId::proportional(SIZE_BODY)),
@@ -223,4 +230,29 @@ fn install_fonts(ctx: &egui::Context) {
     }
     fonts.families.insert(semibold(), semibold_family);
     ctx.set_fonts(fonts);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Com o sistema em tema claro, os widgets continuam com o estilo escuro
+    /// do Mirax (antes, o egui trocava para o estilo claro padrão).
+    #[test]
+    fn system_light_theme_keeps_mirax_style() {
+        let ctx = egui::Context::default();
+        apply(&ctx);
+        for system in [egui::Theme::Light, egui::Theme::Dark] {
+            let input = egui::RawInput {
+                system_theme: Some(system),
+                ..Default::default()
+            };
+            let _ = ctx.run(input, |_| {});
+            let style = ctx.style();
+            assert!(style.visuals.dark_mode);
+            assert_eq!(style.visuals.widgets.inactive.weak_bg_fill, CONTROL);
+            assert_eq!(style.visuals.extreme_bg_color, FIELD);
+            assert_eq!(style.spacing.interact_size, vec2(40.0, 28.0));
+        }
+    }
 }

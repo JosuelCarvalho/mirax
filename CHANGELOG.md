@@ -35,6 +35,10 @@ e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
   estava incluído no editor; agora está, e sem GPU ele usa o WARP
   (renderizador em software do Windows). Se ainda assim não abrir, a
   mensagem mostra o motivo da falha do Direct3D e do OpenGL.
+- Editor com o tema claro do sistema (ex.: Windows claro): botões, sliders
+  e campos de valor apareciam claros sobre o app escuro, e a barra de
+  título do Windows ficava branca. O editor agora usa sempre o tema escuro
+  do Mirax, inclusive na barra de título.
 
 ## [0.1.2] - 2026-12-06
 
