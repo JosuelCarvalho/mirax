@@ -8,6 +8,7 @@
 //! - [`install_kind`] — de onde o programa está rodando (~/.local, /usr, dev);
 //! - [`local`] — instala o `.tar.gz` em `~/.local` (troca atômica dos binários);
 //! - [`deb`] — instala o `.deb` com `pkexec apt-get`;
+//! - [`windows_setup`] — roda o `setup.exe` silencioso (Windows);
 //! - [`installer`] — [`SelfUpdater`], que junta tudo atrás da porta
 //!   `UpdateInstaller`;
 //! - [`prefs_json`], [`clock`], [`links`] — adaptadores menores.
@@ -20,13 +21,17 @@ pub mod github;
 pub mod install_kind;
 pub mod installer;
 pub mod links;
+#[cfg(unix)]
 pub mod local;
 pub mod prefs_json;
+pub mod windows_setup;
 
 pub use clock::SystemClock;
 pub use github::GitHubReleaseSource;
 pub use install_kind::InstallKind;
 pub use installer::SelfUpdater;
+#[cfg(windows)]
+pub use links::ShellLinkOpener;
 pub use links::XdgLinkOpener;
 pub use prefs_json::JsonUpdatePrefsRepository;
 

@@ -12,14 +12,15 @@ use super::{
     deb::DebInstaller,
     github,
     install_kind::InstallKind,
-    local::LocalTarballInstaller,
+    windows_setup::WindowsSetupInstaller,
 };
 
 pub struct SelfUpdater {
     kind: InstallKind,
     /// `~/.cache/mirax/updates`
     cache_dir: PathBuf,
-    /// `~/.local/share`
+    /// `~/.local/share` (só a instalação em `~/.local` usa)
+    #[cfg_attr(windows, allow(dead_code))]
     data_dir: PathBuf,
 }
 
@@ -62,14 +63,27 @@ impl UpdateInstaller for SelfUpdater {
         }
 
         match (&self.kind, package) {
-            (InstallKind::Local { bin_dir }, PackageKind::Tarball) => LocalTarballInstaller {
-                bin_dir: bin_dir.clone(),
-                data_dir: self.data_dir.clone(),
-                work_dir: dir.clone(),
+            #[cfg(unix)]
+            (InstallKind::Local { bin_dir }, PackageKind::Tarball) => {
+                super::local::LocalTarballInstaller {
+                    bin_dir: bin_dir.clone(),
+                    data_dir: self.data_dir.clone(),
+                    work_dir: dir.clone(),
+                }
+                .install(&file, release.version)?
             }
-            .install(&file, release.version)?,
             (_, PackageKind::Deb) => DebInstaller.install(&file)?,
-            _ => unreachable!("tipo de pacote vem do tipo de instalação"),
+            // O setup.exe ainda vai rodar a partir de `dir`: não apagar.
+            (_, PackageKind::WindowsSetup) => {
+                WindowsSetupInstaller.launch(&file)?;
+                return Ok(InstallOutcome::Handoff(release.version));
+            }
+            _ => {
+                return Err(PortError::Format(format!(
+                    "pacote {} não é suportado nesta plataforma",
+                    pkg_asset.name
+                )))
+            }
         }
         let _ = std::fs::remove_dir_all(&dir);
         Ok(InstallOutcome::Installed(release.version))

@@ -7,7 +7,7 @@
 
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Align, Layout, RichText, Ui};
 use mirax_application::InstallOutcome;
@@ -18,6 +18,9 @@ use crate::gui::{theme, toast::Toasts, widgets};
 
 const PRIVACY_NOTE: &str = "O Mirax só consulta a página pública de versões do projeto \
                             no GitHub — nenhum dado seu é enviado.";
+
+/// Tempo para o usuário ler o aviso antes de o editor fechar sozinho.
+const HANDOFF_CLOSE_DELAY: Duration = Duration::from_millis(1500);
 
 /// Limite de texto das notas mostrado no cartão.
 const NOTES_MAX_CHARS: usize = 600;
@@ -31,6 +34,12 @@ enum Phase {
     Available(ReleaseInfo),
     Installing(ReleaseInfo),
     Installed(Version),
+    /// O instalador do sistema assumiu (Windows): o editor fecha em
+    /// `close_at` para liberar os arquivos; o instalador reabre a mira.
+    Handoff {
+        version: Version,
+        close_at: Instant,
+    },
     /// Esta cópia não se atualiza sozinha (ex.: compilada do código-fonte).
     Manual(ReleaseInfo),
     Failed {
@@ -120,6 +129,14 @@ impl UpdatesSection {
         if self.pending > 0 {
             ctx.request_repaint_after(Duration::from_millis(150));
         }
+        if let Phase::Handoff { close_at, .. } = self.phase {
+            let now = Instant::now();
+            if now >= close_at {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            } else {
+                ctx.request_repaint_after(close_at - now);
+            }
+        }
     }
 
     fn on_checked(
@@ -129,7 +146,10 @@ impl UpdatesSection {
         toasts: &mut Toasts,
     ) {
         // Uma verificação automática não atrapalha uma instalação em curso.
-        if matches!(self.phase, Phase::Installing(_) | Phase::Installed(_)) {
+        if matches!(
+            self.phase,
+            Phase::Installing(_) | Phase::Installed(_) | Phase::Handoff { .. }
+        ) {
             return;
         }
         match result {
@@ -169,6 +189,12 @@ impl UpdatesSection {
             Ok(InstallOutcome::Installed(v)) => {
                 toasts.ok(format!("Mirax atualizado para a versão {v}."));
                 self.phase = Phase::Installed(v);
+            }
+            Ok(InstallOutcome::Handoff(version)) => {
+                self.phase = Phase::Handoff {
+                    version,
+                    close_at: Instant::now() + HANDOFF_CLOSE_DELAY,
+                };
             }
             Ok(InstallOutcome::Manual { .. }) => self.phase = Phase::Manual(release),
             Err(e) => {
@@ -292,6 +318,14 @@ impl UpdatesSection {
                 {
                     action = Some(Action::Relaunch);
                 }
+            }
+            Phase::Handoff { version, .. } => {
+                busy(ui, &format!("Instalando a versão {version}…"));
+                widgets::helper(
+                    ui,
+                    "O Mirax fecha agora para concluir a instalação. A mira volta \
+                     sozinha em alguns segundos.",
+                );
             }
             Phase::Manual(r) => {
                 status(

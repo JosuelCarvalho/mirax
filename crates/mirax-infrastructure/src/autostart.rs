@@ -131,3 +131,72 @@ mod tests {
         assert_eq!(quote_exec("/a b/$x"), "\"/a b/\\$x\"");
     }
 }
+
+/// Linha de comando gravada no valor `Run` do registro: o caminho do
+/// executável sempre entre aspas (pode ter espaços, ex.: `C:\Users\Ana Maria`).
+pub fn windows_run_command(exe: &str) -> String {
+    format!("\"{}\"", exe.trim_matches('"'))
+}
+
+/// Chave do registro com os programas iniciados junto com a sessão do usuário.
+pub const WINDOWS_RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+/// Nome do valor em [`WINDOWS_RUN_KEY`]. O instalador (Inno Setup) usa o
+/// mesmo nome na opção "Iniciar com o Windows" e o remove ao desinstalar.
+pub const WINDOWS_RUN_VALUE: &str = "Mirax";
+
+/// Início automático no Windows: valor `Mirax` em
+/// `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` apontando para
+/// `mirax-overlay.exe`. Habilitado = o valor existe. Sem privilégios de
+/// administrador (só o usuário atual).
+#[cfg(windows)]
+pub struct RegistryRunAutostart {
+    exec: PathBuf,
+}
+
+#[cfg(windows)]
+impl RegistryRunAutostart {
+    pub fn new(exec: PathBuf) -> Self {
+        Self { exec }
+    }
+}
+
+#[cfg(windows)]
+impl Autostart for RegistryRunAutostart {
+    fn is_enabled(&self) -> bool {
+        crate::win_registry::read_user_string(WINDOWS_RUN_KEY, WINDOWS_RUN_VALUE)
+            .is_some_and(|v| !v.trim().is_empty())
+    }
+
+    fn set_enabled(&self, enabled: bool) -> Result<(), PortError> {
+        let result = if enabled {
+            crate::win_registry::write_user_string(
+                WINDOWS_RUN_KEY,
+                WINDOWS_RUN_VALUE,
+                &windows_run_command(&self.exec.to_string_lossy()),
+            )
+        } else {
+            crate::win_registry::delete_user_value(WINDOWS_RUN_KEY, WINDOWS_RUN_VALUE)
+        };
+        result.map_err(|e| {
+            PortError::Io(format!(
+                "não foi possível alterar o início automático no registro: {e}"
+            ))
+        })
+    }
+}
+
+#[cfg(test)]
+mod windows_tests {
+    use super::*;
+
+    #[test]
+    fn run_command_is_always_quoted() {
+        assert_eq!(
+            windows_run_command(
+                r"C:\Users\Ana Maria\AppData\Local\Programs\Mirax\mirax-overlay.exe"
+            ),
+            r#""C:\Users\Ana Maria\AppData\Local\Programs\Mirax\mirax-overlay.exe""#
+        );
+        assert_eq!(windows_run_command(r#""C:\x\y.exe""#), r#""C:\x\y.exe""#);
+    }
+}

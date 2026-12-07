@@ -1,7 +1,6 @@
 //! Controle do processo de overlay a partir do editor, via arquivo de PID.
 
 use std::{
-    os::unix::process::CommandExt,
     path::PathBuf,
     process::{Command, Stdio},
     thread,
@@ -10,6 +9,7 @@ use std::{
 
 use mirax_application::{OverlayProcess, PortError};
 
+use crate::os_process;
 use crate::pid_file::{is_live_overlay, read_live_pid};
 
 /// Quanto tempo esperar o overlay aparecer/sumir após iniciar/parar.
@@ -52,19 +52,18 @@ impl OverlayProcess for PidFileOverlayProcess {
         if self.is_running() {
             return Ok(());
         }
-        let mut child = Command::new(&self.program)
-            .stdin(Stdio::null())
+        let mut cmd = Command::new(&self.program);
+        cmd.stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            // Grupo próprio: sinais enviados ao terminal do editor não o atingem.
-            .process_group(0)
-            .spawn()
-            .map_err(|e| {
-                PortError::Io(format!(
-                    "não foi possível iniciar o overlay ({}): {e}",
-                    self.program.display()
-                ))
-            })?;
+            .stderr(Stdio::null());
+        // Grupo próprio: sinais enviados ao terminal do editor não o atingem
+        // (no Windows, também sem janela de console).
+        let mut child = os_process::detach(&mut cmd).spawn().map_err(|e| {
+            PortError::Io(format!(
+                "não foi possível iniciar o overlay ({}): {e}",
+                self.program.display()
+            ))
+        })?;
 
         // Recolhe o processo quando ele terminar, evitando zumbis.
         thread::spawn(move || {
@@ -99,15 +98,9 @@ impl OverlayProcess for PidFileOverlayProcess {
             return Ok(());
         }
 
-        // 2) Ainda vivo: SIGTERM.
-        let status = Command::new("kill")
-            .arg(pid.to_string())
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .map_err(|e| PortError::Io(format!("não foi possível executar `kill`: {e}")))?;
-        if !status.success() && alive() {
+        // 2) Ainda vivo: SIGTERM (Linux) ou TerminateProcess (Windows).
+        let terminated = os_process::terminate(pid)?;
+        if !terminated && alive() {
             return Err(PortError::Io(format!(
                 "não foi possível encerrar o overlay (PID {pid})"
             )));

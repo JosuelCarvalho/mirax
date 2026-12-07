@@ -1,7 +1,8 @@
 //! Contrato de nomes dos arquivos anexados a cada release.
 //!
-//! Gerados por `scripts/package.sh` e `cargo deb -p mirax-editor`, e
-//! publicados por `.github/workflows/release.yml`. Se mudar aqui, mude lá.
+//! Gerados por `scripts/package.sh` e `cargo deb -p mirax-editor` (Linux) e
+//! por `packaging/windows/package.ps1` (Windows), e publicados por
+//! `.github/workflows/release.yml`. Se mudar aqui, mude lá.
 
 use mirax_application::PortError;
 use mirax_domain::{ReleaseAsset, ReleaseInfo, Version};
@@ -24,11 +25,23 @@ pub fn deb_name(v: Version) -> String {
     format!("mirax_{v}-1_amd64.deb")
 }
 
+/// Instalador do Windows (Inno Setup, por usuário).
+pub fn windows_setup_name(v: Version) -> String {
+    format!("mirax-{v}-x86_64-windows-setup.exe")
+}
+
+/// Versão portátil do Windows (`.zip` com os dois `.exe`). Não é usada pelo
+/// atualizador — quem usa o `.zip` atualiza baixando de novo.
+pub fn windows_zip_name(v: Version) -> String {
+    format!("mirax-{v}-x86_64-windows.zip")
+}
+
 /// Tipo de pacote a baixar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PackageKind {
     Tarball,
     Deb,
+    WindowsSetup,
 }
 
 impl PackageKind {
@@ -36,6 +49,7 @@ impl PackageKind {
         match self {
             Self::Tarball => tarball_name(v),
             Self::Deb => deb_name(v),
+            Self::WindowsSetup => windows_setup_name(v),
         }
     }
 }
@@ -86,6 +100,45 @@ mod tests {
         assert_eq!(tarball_name(v), "mirax-0.2.0-x86_64-linux.tar.gz");
         assert_eq!(tarball_root(v), "mirax-0.2.0-x86_64-linux");
         assert_eq!(deb_name(v), "mirax_0.2.0-1_amd64.deb");
+    }
+
+    #[test]
+    fn windows_names_follow_package_ps1() {
+        let v = Version::new(0, 2, 0);
+        assert_eq!(
+            windows_setup_name(v),
+            "mirax-0.2.0-x86_64-windows-setup.exe"
+        );
+        assert_eq!(windows_zip_name(v), "mirax-0.2.0-x86_64-windows.zip");
+        assert_eq!(
+            PackageKind::WindowsSetup.file_name(v),
+            "mirax-0.2.0-x86_64-windows-setup.exe"
+        );
+    }
+
+    #[test]
+    fn windows_setup_is_selected_among_all_platforms() {
+        let r = release(&[
+            "mirax-0.2.0-x86_64-linux.tar.gz",
+            "mirax_0.2.0-1_amd64.deb",
+            "mirax-0.2.0-x86_64-windows.zip",
+            "mirax-0.2.0-x86_64-windows-setup.exe",
+            "SHA256SUMS",
+        ]);
+        let (pkg, sums) = select(&r, PackageKind::WindowsSetup).unwrap();
+        assert_eq!(pkg.name, "mirax-0.2.0-x86_64-windows-setup.exe");
+        assert_eq!(sums.name, "SHA256SUMS");
+        // Os nomes do Linux continuam os mesmos.
+        assert_eq!(
+            select(&r, PackageKind::Tarball).unwrap().0.name,
+            "mirax-0.2.0-x86_64-linux.tar.gz"
+        );
+        // Release só com Linux: o Windows não acha o instalador.
+        let linux_only = release(&["mirax-0.2.0-x86_64-linux.tar.gz", "SHA256SUMS"]);
+        assert!(matches!(
+            select(&linux_only, PackageKind::WindowsSetup),
+            Err(PortError::NotFound(_))
+        ));
     }
 
     #[test]

@@ -9,23 +9,31 @@ mod dto;
 pub mod editor_launcher;
 pub mod images;
 pub mod legacy;
+mod os_process;
 pub mod paths;
 pub mod pid_file;
 pub mod presets_json;
 pub mod process;
+#[cfg(unix)]
 mod procfs;
 pub mod renderer;
 pub mod screenshots;
+/// Recuperação de `WAYLAND_DISPLAY` (só Linux; no Windows não há o que fazer).
+#[cfg(unix)]
 pub mod session_env;
 pub mod share_codec;
 pub mod state_json;
 pub mod update;
 pub mod watcher;
+#[cfg(windows)]
+mod win_registry;
 
 pub use autostart::DesktopFileAutostart;
+#[cfg(windows)]
+pub use autostart::RegistryRunAutostart;
 pub use editor_launcher::ProcessEditorLauncher;
 pub use images::ImageCrateLoader;
-pub use paths::AppPaths;
+pub use paths::{AppPaths, Platform};
 pub use pid_file::PidFile;
 pub use presets_json::JsonPresetRepository;
 pub use process::PidFileOverlayProcess;
@@ -33,6 +41,8 @@ pub use renderer::TinySkiaRenderer;
 pub use screenshots::SteamScreenshotFinder;
 pub use share_codec::Base64ShareCodec;
 pub use state_json::JsonStateRepository;
+#[cfg(windows)]
+pub use update::ShellLinkOpener;
 pub use update::{
     GitHubReleaseSource, JsonUpdatePrefsRepository, SelfUpdater, SystemClock, XdgLinkOpener,
 };

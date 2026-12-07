@@ -6,11 +6,12 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::procfs;
+use crate::os_process;
 
-/// Nome do processo do overlay em `/proc/<pid>/comm` (o kernel trunca em 15
-/// caracteres; "mirax-overlay" cabe inteiro, então a comparação é exata).
-const OVERLAY_COMM: &str = "mirax-overlay";
+/// Nome do processo do overlay: `/proc/<pid>/comm` no Linux (o kernel trunca
+/// em 15 caracteres; "mirax-overlay" cabe inteiro, então a comparação é
+/// exata) ou o executável `mirax-overlay.exe` no Windows.
+const OVERLAY_NAME: &str = "mirax-overlay";
 
 /// Guarda RAII: enquanto existir, o arquivo de PID aponta para este processo.
 /// Ao ser descartado, remove o arquivo.
@@ -76,7 +77,7 @@ fn read_pid(path: &Path) -> Option<u32> {
 
 /// O processo existe, não é zumbi e é um overlay do Mirax?
 pub(crate) fn is_live_overlay(pid: u32) -> bool {
-    procfs::comm(pid).is_some_and(|comm| comm == OVERLAY_COMM) && procfs::is_alive(pid)
+    os_process::is_alive_named(pid, OVERLAY_NAME)
 }
 
 #[cfg(test)]

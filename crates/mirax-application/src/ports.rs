@@ -118,6 +118,11 @@ pub trait UpdatePrefsRepository: Send + Sync {
 pub enum InstallOutcome {
     /// A nova versão foi instalada; os programas precisam ser reiniciados.
     Installed(Version),
+    /// O instalador do sistema foi iniciado e conclui a instalação sozinho
+    /// (ex.: o `setup.exe` no Windows): o programa deve **fechar já**, para
+    /// liberar os próprios arquivos, e **não** reiniciar — o instalador
+    /// reabre o overlay no final.
+    Handoff(Version),
     /// Esta instalação não pode ser atualizada automaticamente (ex.: build
     /// de desenvolvimento); o usuário deve baixar pela página da release.
     Manual { page_url: String },

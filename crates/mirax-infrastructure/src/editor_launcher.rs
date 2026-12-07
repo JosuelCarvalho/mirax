@@ -1,7 +1,6 @@
 //! Abre o editor gráfico (`mirax`) como processo independente.
 
 use std::{
-    os::unix::process::CommandExt,
     path::PathBuf,
     process::{Command, Stdio},
     thread,
@@ -9,11 +8,11 @@ use std::{
 
 use mirax_application::{EditorLauncher, PortError};
 
-use crate::procfs;
+use crate::os_process;
 
-/// Nome do processo do editor em `/proc/<pid>/comm`. Comparado por
-/// igualdade exata: o overlay aparece como `mirax-overlay`.
-const EDITOR_COMM: &str = "mirax";
+/// Nome do processo do editor (`/proc/<pid>/comm` no Linux, `mirax.exe` no
+/// Windows). Comparado por igualdade exata: o overlay é `mirax-overlay`.
+const EDITOR_NAME: &str = "mirax";
 
 /// Lança o binário do editor desacoplado do processo atual. Instância
 /// única: se já houver um editor rodando, não faz nada.
@@ -27,7 +26,7 @@ impl ProcessEditorLauncher {
     }
 
     fn is_editor_running() -> bool {
-        procfs::any_alive_named(EDITOR_COMM)
+        os_process::any_alive_named(EDITOR_NAME)
     }
 }
 
@@ -36,19 +35,18 @@ impl EditorLauncher for ProcessEditorLauncher {
         if Self::is_editor_running() {
             return Ok(());
         }
-        let mut child = Command::new(&self.program)
-            .stdin(Stdio::null())
+        let mut cmd = Command::new(&self.program);
+        cmd.stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            // Grupo próprio: sinais destinados ao overlay não atingem o editor.
-            .process_group(0)
-            .spawn()
-            .map_err(|e| {
-                PortError::Io(format!(
-                    "não foi possível abrir o editor ({}): {e}",
-                    self.program.display()
-                ))
-            })?;
+            .stderr(Stdio::null());
+        // Grupo próprio: sinais destinados ao overlay não atingem o editor
+        // (no Windows, também sem janela de console).
+        let mut child = os_process::detach(&mut cmd).spawn().map_err(|e| {
+            PortError::Io(format!(
+                "não foi possível abrir o editor ({}): {e}",
+                self.program.display()
+            ))
+        })?;
         // Recolhe o processo quando ele terminar, evitando zumbis.
         thread::spawn(move || {
             let _ = child.wait();

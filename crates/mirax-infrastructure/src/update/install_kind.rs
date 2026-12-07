@@ -4,13 +4,19 @@ use std::path::{Path, PathBuf};
 
 use super::assets::PackageKind;
 
+/// Desinstalador criado pelo Inno Setup na pasta do programa.
+const WINDOWS_UNINSTALLER: &str = "unins000.exe";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InstallKind {
     /// Instalado pelo `install.sh` em `~/.local/bin`: atualiza com o `.tar.gz`.
     Local { bin_dir: PathBuf },
     /// Instalado pelo pacote `.deb` em `/usr/bin`: atualiza com o `.deb`.
     Deb,
-    /// Qualquer outro lugar (ex.: `target/` de desenvolvimento): não
+    /// Instalado pelo instalador do Windows (Inno Setup): atualiza com o
+    /// `setup.exe` da release.
+    WindowsSetup,
+    /// Qualquer outro lugar (no Windows, inclusive a versão portátil `.zip`) (ex.: `target/` de desenvolvimento): não
     /// atualiza sozinho.
     Unsupported,
 }
@@ -37,8 +43,25 @@ impl InstallKind {
         }
     }
 
+    /// Classifica uma instalação no Windows: foi o instalador se o
+    /// desinstalador do Inno Setup (`unins000.exe`) está ao lado do
+    /// executável; sem ele (ex.: `.zip` portátil), não se atualiza sozinho.
+    /// `exists` é injetado para o teste rodar em qualquer sistema.
+    pub fn detect_windows(exe: &Path, exists: impl Fn(&Path) -> bool) -> Self {
+        match exe.parent() {
+            Some(dir) if exists(&dir.join(WINDOWS_UNINSTALLER)) => Self::WindowsSetup,
+            _ => Self::Unsupported,
+        }
+    }
+
     /// Detecta a partir do processo atual.
     pub fn current() -> Self {
+        if cfg!(windows) {
+            return match std::env::current_exe() {
+                Ok(exe) => Self::detect_windows(&exe, Path::is_file),
+                Err(_) => Self::Unsupported,
+            };
+        }
         match (std::env::current_exe(), dirs::home_dir()) {
             (Ok(exe), Some(home)) => Self::detect(&exe, &home),
             _ => Self::Unsupported,
@@ -49,6 +72,7 @@ impl InstallKind {
         match self {
             Self::Local { .. } => Some(PackageKind::Tarball),
             Self::Deb => Some(PackageKind::Deb),
+            Self::WindowsSetup => Some(PackageKind::WindowsSetup),
             Self::Unsupported => None,
         }
     }
@@ -91,6 +115,26 @@ mod tests {
         assert_eq!(
             InstallKind::detect(Path::new("/usr/local/bin/mirax"), home),
             InstallKind::Unsupported
+        );
+    }
+
+    #[test]
+    fn detects_windows_install_by_the_uninstaller() {
+        let dir = Path::new("C:/Users/Ana/AppData/Local/Programs/Mirax");
+        let exe = dir.join("mirax-overlay.exe");
+        let installed = |p: &Path| p == dir.join("unins000.exe");
+        assert_eq!(
+            InstallKind::detect_windows(&exe, installed),
+            InstallKind::WindowsSetup
+        );
+        // Versão portátil (.zip): sem desinstalador ao lado.
+        assert_eq!(
+            InstallKind::detect_windows(Path::new("D:/Jogos/mirax/mirax.exe"), installed),
+            InstallKind::Unsupported
+        );
+        assert_eq!(
+            InstallKind::WindowsSetup.package(),
+            Some(PackageKind::WindowsSetup)
         );
     }
 

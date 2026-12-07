@@ -3,6 +3,13 @@
 //! A Steam guarda em `<Steam>/userdata/<id da conta>/760/remote/730/screenshots/`
 //! (730 = CS2). Procuramos em todas as instalações comuns da Steam e em
 //! todas as contas, sem fixar o ID do usuário.
+//!
+//! - Linux: instalações nativa, Debian e Flatpak na pasta pessoal;
+//! - Windows: a pasta registrada pela própria Steam
+//!   (`HKCU\Software\Valve\Steam\SteamPath`) e as pastas padrão em
+//!   `Program Files (x86)` / `Program Files`. Só capturas da Steam: a pasta
+//!   "Imagens\Capturas de Tela" do Windows mistura capturas da área de
+//!   trabalho, que não servem de cenário para a mira.
 
 use std::{
     collections::HashSet,
@@ -43,8 +50,48 @@ impl SteamScreenshotFinder {
         )
     }
 
+    /// Instalações da Steam no Windows, sem repetições: a registrada pela
+    /// Steam primeiro, depois as pastas padrão. Função pura.
+    pub fn windows_userdata_dirs(
+        steam_path: Option<&str>,
+        program_files_x86: Option<&Path>,
+        program_files: Option<&Path>,
+    ) -> Vec<PathBuf> {
+        let mut dirs: Vec<PathBuf> = Vec::new();
+        // A Steam grava o caminho com barras normais (c:/program files (x86)/steam).
+        let registered = steam_path
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+            .map(|p| PathBuf::from(p.replace('/', "\\")));
+        let defaults = [program_files_x86, program_files]
+            .into_iter()
+            .flatten()
+            .map(|pf| pf.join("Steam"));
+        for steam in registered.into_iter().chain(defaults) {
+            let userdata = steam.join("userdata");
+            // Caminhos do Windows não diferenciam maiúsculas nem o tipo de barra.
+            let key = |p: &Path| p.to_string_lossy().to_lowercase().replace('/', "\\");
+            if !dirs.iter().any(|d| key(d) == key(&userdata)) {
+                dirs.push(userdata);
+            }
+        }
+        dirs
+    }
+
+    #[cfg(not(windows))]
     pub fn from_env() -> Self {
         Self::from_home(&dirs::home_dir().unwrap_or_default())
+    }
+
+    #[cfg(windows)]
+    pub fn from_env() -> Self {
+        let steam = crate::win_registry::read_user_string(r"Software\Valve\Steam", "SteamPath");
+        let env_dir = |var: &str| std::env::var_os(var).map(PathBuf::from);
+        Self::new(Self::windows_userdata_dirs(
+            steam.as_deref(),
+            env_dir("ProgramFiles(x86)").as_deref(),
+            env_dir("ProgramFiles").as_deref(),
+        ))
     }
 }
 
@@ -157,6 +204,32 @@ mod tests {
         assert_eq!(names, ["nova.jpg", "media.PNG", "velha.jpg"]);
     }
 
+    #[test]
+    fn windows_dirs_prefer_registry_and_skip_duplicates() {
+        let dirs = SteamScreenshotFinder::windows_userdata_dirs(
+            Some("c:/program files (x86)/steam"),
+            Some(Path::new(r"C:\Program Files (x86)")),
+            Some(Path::new(r"C:\Program Files")),
+        );
+        let shown: Vec<String> = dirs
+            .iter()
+            .map(|d| d.to_string_lossy().replace('/', "\\"))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                r"c:\program files (x86)\steam\userdata",
+                r"C:\Program Files\Steam\userdata",
+            ]
+        );
+        // Steam em outro disco e sem variáveis de ambiente.
+        let other = SteamScreenshotFinder::windows_userdata_dirs(Some("D:/Steam"), None, None);
+        assert_eq!(other.len(), 1);
+        assert!(other[0].to_string_lossy().starts_with(r"D:\Steam"));
+        assert!(SteamScreenshotFinder::windows_userdata_dirs(None, None, None).is_empty());
+    }
+
+    #[cfg(unix)]
     #[test]
     fn symlinked_installs_are_not_duplicated() {
         let home = temp_home("shots-link");

@@ -281,6 +281,13 @@ impl MiraxTray {
                 self.flags.restart.store(true, Ordering::SeqCst);
                 self.flags.quit.store(true, Ordering::SeqCst);
             }
+            Ok(InstallOutcome::Handoff(v)) => {
+                // O instalador troca os arquivos e reabre o overlay: só sair.
+                self.update = UpdateState::None;
+                self.status = Some(format!("Instalando a versão {v}…"));
+                eprintln!("mirax-overlay: instalador da versão {v} iniciado; encerrando");
+                self.flags.quit.store(true, Ordering::SeqCst);
+            }
             Ok(InstallOutcome::Manual { .. }) => {
                 self.status = Some(
                     "Esta instalação não se atualiza sozinha. Baixe a versão nova na página que abrimos."
