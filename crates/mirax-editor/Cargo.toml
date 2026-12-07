@@ -16,6 +16,16 @@ mirax-application.workspace = true
 mirax-infrastructure.workspace = true
 eframe.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+# No Windows o editor usa o wgpu (Direct3D 12, com o WARP — renderizador em
+# software — quando não há GPU, como em muitas VMs); o glow (OpenGL) fica
+# como reserva. Ver `gui::run`.
+eframe = { workspace = true, features = ["wgpu"] }
+
+[target.'cfg(windows)'.build-dependencies]
+winresource.workspace = true
+
 # Pacote .deb (cargo-deb): `cargo deb -p mirax-editor`.
 # Caminhos de origem relativos a este crate; `target/release/` é especial
 # (o cargo-deb o troca pelo diretório real e compila o que faltar, inclusive

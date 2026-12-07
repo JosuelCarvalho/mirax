@@ -13,9 +13,17 @@ path = "src/main.rs"
 mirax-domain.workspace = true
 mirax-application.workspace = true
 mirax-infrastructure.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
 # Usamos os reexports do sctk (wayland-client, calloop, calloop-wayland-source)
 # para garantir versões alinhadas. Observação: as features padrão do sctk
 # incluem `xkbcommon`, que exige `libxkbcommon-dev` + pkg-config na compilação.
 smithay-client-toolkit.workspace = true
 # Ícone na bandeja do sistema (módulo `tray`).
 ksni.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+
+[target.'cfg(windows)'.build-dependencies]
+winresource.workspace = true

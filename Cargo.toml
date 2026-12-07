@@ -27,12 +27,35 @@ serde_json = "1"
 base64 = "0.22"
 dirs = "5"
 tiny-skia = "0.11"
+# --- Só Linux (declaradas em `[target.'cfg(target_os = "linux")'.dependencies]`) ---
 # Sem a feature `xkbcommon` (o overlay não usa teclado) → dispensa libxkbcommon-dev.
 smithay-client-toolkit = { version = "0.19", default-features = false, features = ["calloop"] }
 eframe = "0.29"
 # Ícone na bandeja (StatusNotifierItem via D-Bus). API bloqueante + executor
 # `async-io` (sem tokio); zbus em Rust puro, sem libdbus.
 ksni = { version = "0.3.8", default-features = false, features = ["blocking", "async-io"] }
+
+# --- Só Windows (declaradas em `[target.'cfg(windows)'.dependencies]`) ---
+# Bindings crus da API Win32 (overlay, bandeja, atalhos, registro, processos).
+# `windows-sys` e não `windows`: só funções `extern` e constantes, sem COM
+# nem wrappers — compila rápido e a versão 0.59 já está no grafo (winit).
+# Uma única lista de features para todos os crates do workspace.
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Console",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_LibraryLoader",
+    "Win32_Security",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+# Ícone e informações de versão embutidos nos .exe (build.rs).
+winresource = { version = "0.1", default-features = false }
 
 # Atualizador (infraestrutura): HTTP com rustls (sem OpenSSL do sistema),
 # verificação SHA-256 e extração do .tar.gz da release.

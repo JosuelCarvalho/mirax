@@ -15,6 +15,12 @@ dirs.workspace = true
 tiny-skia.workspace = true
 ureq.workspace = true
 sha2.workspace = true
+image.workspace = true
+
+# Só a instalação em ~/.local (Linux) extrai o .tar.gz da release.
+[target.'cfg(unix)'.dependencies]
 flate2.workspace = true
 tar.workspace = true
-image.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
