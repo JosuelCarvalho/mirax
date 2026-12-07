@@ -1907,6 +1907,7 @@ dependencies = [
  "mirax-application",
  "mirax-domain",
  "mirax-infrastructure",
+ "raw-window-handle",
  "wgpu",
  "windows-sys 0.59.0",
  "winresource",

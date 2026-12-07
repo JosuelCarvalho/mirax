@@ -67,7 +67,8 @@ pub fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
 pub fn apply(ctx: &egui::Context) {
     install_fonts(ctx);
     ctx.set_theme(egui::ThemePreference::Dark);
-    // Barra de título nativa escura (no Windows, via DWM; o winit cuida disso).
+    // Pede o tema escuro à janela (decorações no Linux). No Windows isso não
+    // basta para a barra de título: ver `title_bar`.
     ctx.send_viewport_cmd(egui::ViewportCommand::SetTheme(egui::SystemTheme::Dark));
     ctx.all_styles_mut(|style| {
         style.text_styles = [

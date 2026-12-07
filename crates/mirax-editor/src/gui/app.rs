@@ -67,6 +67,8 @@ impl EditorApp {
         startup_message: Option<String>,
     ) -> Self {
         theme::apply(&cc.egui_ctx);
+        #[cfg(windows)]
+        super::title_bar::use_dark(cc);
 
         let mut toasts = Toasts::default();
         let state = match services.edit.current() {

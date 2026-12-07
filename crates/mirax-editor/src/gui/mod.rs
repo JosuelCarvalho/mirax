@@ -14,6 +14,8 @@ mod sections;
 mod sidebar;
 mod theme;
 mod thumbnails;
+#[cfg(windows)]
+mod title_bar;
 mod toast;
 mod toolbar;
 mod undo;

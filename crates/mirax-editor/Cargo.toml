@@ -18,6 +18,9 @@ eframe.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-sys.workspace = true
+# HWND da janela do editor (barra de título escura, `gui::title_bar`). Mesma
+# versão usada pelo eframe/winit.
+raw-window-handle = "0.6"
 # No Windows o editor usa o wgpu (Direct3D 12, com o WARP — renderizador em
 # software — quando não há GPU, como em muitas VMs); o glow (OpenGL) fica
 # como reserva. Ver `gui::run`.
