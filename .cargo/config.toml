@@ -1,0 +1,7 @@
+# Windows (MSVC): liga o CRT do Visual C++ estaticamente nos .exe. Sem isso
+# eles dependem de VCRUNTIME140.dll (Visual C++ Redistributable), que não vem
+# no Windows, e o Mirax não abre numa instalação limpa. O windows.yml confere
+# isso com dumpbin. Atenção: uma variável RUSTFLAGS no ambiente anula esta
+# configuração — não a defina nos builds do Windows.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

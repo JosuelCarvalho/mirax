@@ -54,6 +54,21 @@ jobs:
             if ($info.ProductName -ne 'Mirax') { throw "$exe sem informações de versão" }
           }
 
+      # Os .exe ligam o CRT estaticamente (.cargo/config.toml): não podem
+      # depender do Visual C++ Redistributable, que não vem no Windows.
+      - name: Conferir que os .exe não dependem do VC++ Redistributable
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $dumpbin = & $vswhere -latest -products * -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
+          if (-not $dumpbin) { throw 'dumpbin.exe não encontrado' }
+          foreach ($exe in 'mirax.exe', 'mirax-overlay.exe') {
+            $deps = & $dumpbin /nologo /dependents "target/release/$exe"
+            if ($LASTEXITCODE -ne 0) { throw "dumpbin falhou em $exe" }
+            $deps
+            $bad = $deps | Select-String -Pattern '^\s*(vcruntime\d*|msvcp\d*|ucrtbase|api-ms-win-crt-[\w-]+)\.dll\s*$'
+            if ($bad) { throw "$exe depende do CRT dinâmico: $($bad.Line.Trim() -join ', ')" }
+          }
+
       # O ISCC costuma vir na imagem windows-latest; se não, instala pelo choco.
       - name: Inno Setup
         run: |
