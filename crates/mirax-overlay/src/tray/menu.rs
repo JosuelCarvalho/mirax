@@ -1,6 +1,8 @@
-//! Modelo do menu da bandeja (módulo puro, sem D-Bus): descreve *o que*
-//! aparece e *qual ação* cada item dispara. A tradução para o `ksni` fica
-//! em `tray/mod.rs`.
+//! Modelo do menu da bandeja (módulo puro, sem D-Bus nem Win32): descreve
+//! *o que* aparece e *qual ação* cada item dispara. A tradução fica em cada
+//! backend (`tray/sni.rs` no Linux, `win32/tray.rs` no Windows), que também
+//! escapa os caracteres de atalho do seu formato (`_` no DBusMenu, `&` no
+//! Win32) — os rótulos aqui são o texto literal.
 
 use mirax_domain::{Crosshair, Preset, Version};
 
@@ -118,7 +120,7 @@ fn preset_entries(presets: &[Preset], current: &Crosshair) -> Vec<Entry> {
             entries.push(Entry::Separator);
         }
         entries.push(Entry::Check {
-            label: escape_mnemonic(&preset.name),
+            label: preset.name.clone(),
             checked: &preset.crosshair == current,
             action: Action::ApplyPreset(i),
         });
@@ -127,8 +129,15 @@ fn preset_entries(presets: &[Preset], current: &Crosshair) -> Vec<Entry> {
 }
 
 /// No DBusMenu `_` marca a tecla de atalho; `__` é um sublinhado literal.
-pub fn escape_mnemonic(label: &str) -> String {
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn escape_dbus_mnemonic(label: &str) -> String {
     label.replace('_', "__")
+}
+
+/// Nos menus Win32 `&` marca a tecla de atalho; `&&` é um "&" literal.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn escape_win32_mnemonic(label: &str) -> String {
+    label.replace('&', "&&")
 }
 
 #[cfg(test)]
@@ -238,7 +247,7 @@ mod tests {
             .collect();
         assert_eq!(
             checked,
-            vec![("minha__mira".to_string(), Action::ApplyPreset(p.len() - 1))]
+            vec![("minha_mira".to_string(), Action::ApplyPreset(p.len() - 1))]
         );
     }
 
@@ -284,8 +293,10 @@ mod tests {
     }
 
     #[test]
-    fn escapes_underscores() {
-        assert_eq!(escape_mnemonic("a_b"), "a__b");
-        assert_eq!(escape_mnemonic("Ponto"), "Ponto");
+    fn escapes_mnemonics_per_backend() {
+        assert_eq!(escape_dbus_mnemonic("a_b"), "a__b");
+        assert_eq!(escape_dbus_mnemonic("Ponto"), "Ponto");
+        assert_eq!(escape_win32_mnemonic("Ponto & cruz"), "Ponto && cruz");
+        assert_eq!(escape_win32_mnemonic("a_b"), "a_b");
     }
 }

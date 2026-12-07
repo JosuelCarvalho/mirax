@@ -1,23 +1,39 @@
-//! Ícone na bandeja do sistema (StatusNotifierItem via D-Bus, crate `ksni`).
+//! Ícone na bandeja do sistema.
 //!
-//! Driver independente de Wayland e do controlador: conhece apenas casos de
-//! uso da aplicação ([`TrayServices`]) e recebe o estado mais recente por um
-//! canal ([`TrayNotifier`]). Roda em threads próprias (a do `ksni` e uma de
-//! atualização), então nunca bloqueia o laço Wayland.
+//! Este módulo é o **núcleo** da bandeja, igual em todas as plataformas:
+//! conhece apenas casos de uso da aplicação ([`TrayServices`]), o modelo do
+//! menu ([`menu`]) e o ícone gerado a partir da mira ([`icon`]). O que muda
+//! por sistema é só o *backend* que mostra o ícone e o menu:
 //!
+//! - Linux: `sni` — StatusNotifierItem via D-Bus (crate `ksni`), em threads
+//!   próprias, então nunca bloqueia o laço Wayland;
+//! - Windows: `crate::win32::tray` — `Shell_NotifyIconW` na mesma thread
+//!   (e janela) do overlay.
+//!
+//! Comportamento comum:
 //! - clique esquerdo: abrir o editor;
-//! - clique do meio: mostrar/esconder a mira;
+//! - clique do meio (Linux): mostrar/esconder a mira;
 //! - clique direito: menu (ver [`menu::build`]).
+//!
+//! O backend recebe o estado mais recente por um canal ([`TrayNotifier`]) e
+//! as threads de fundo alteram o núcleo por um [`Dispatch`], que entrega a
+//! alteração na thread dona da bandeja.
 //!
 //! Atualizações: uma thread de fundo pergunta ao caso de uso
 //! [`CheckForUpdates`] a cada hora (ele mesmo limita as consultas à rede a
 //! uma por dia e respeita a opção "verificar automaticamente"). Havendo
 //! versão nova, o menu ganha "⬆ Atualizar para vX.Y.Z"; ao clicar, a
 //! instalação roda em outra thread e, se der certo, o overlay pede para ser
-//! reiniciado com a versão nova (flag `restart`).
+//! reiniciado com a versão nova (flag `restart`) — ou, quando o instalador
+//! do sistema assume ([`InstallOutcome::Handoff`], Windows), só fecha.
 
-mod icon;
-mod menu;
+pub mod icon;
+pub mod menu;
+#[cfg(target_os = "linux")]
+mod sni;
+
+#[cfg(target_os = "linux")]
+pub use sni::spawn;
 
 use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -26,10 +42,9 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use ksni::blocking::{Handle, TrayMethods};
 use mirax_application::{
     CheckForUpdates, CrosshairRenderer, EditCrosshair, InstallOutcome, InstallUpdate,
-    ManagePresets, OpenEditor, ToggleVisibility, Visibility,
+    ManagePresets, OpenEditor, RenderedImage, ToggleVisibility, Visibility,
 };
 use mirax_domain::{AppState, Preset, ReleaseInfo};
 
@@ -39,14 +54,7 @@ use menu::{Action, Entry, UpdateItem};
 /// à rede em si acontece no máximo uma vez por dia).
 const UPDATE_POLL: Duration = Duration::from_secs(60 * 60);
 
-/// Identificador estável do item.
-const ID: &str = "mirax";
-/// Ícone do tema usado quando a mira atual não tem pixels visíveis
-/// (instalado em `hicolor/symbolic/apps/mirax-symbolic.svg`).
-const FALLBACK_ICON: &str = "mirax-symbolic";
-const TITLE: &str = "Mirax";
-/// Lados dos pixmaps oferecidos ao host (ele escolhe o mais adequado).
-const ICON_SIZES: [u32; 2] = [32, 64];
+pub const TITLE: &str = "Mirax";
 
 /// Casos de uso que a bandeja aciona.
 pub struct TrayServices {
@@ -79,7 +87,7 @@ enum UpdateState {
 
 /// Falha ao registrar o ícone (sem barramento de sessão, sem watcher SNI…).
 #[derive(Debug)]
-pub struct TrayError(String);
+pub struct TrayError(pub String);
 
 impl fmt::Display for TrayError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -87,22 +95,13 @@ impl fmt::Display for TrayError {
     }
 }
 
-/// Bandeja em execução.
-pub struct TrayHandle {
-    handle: Handle<MiraxTray>,
-    notifier: TrayNotifier,
-}
+/// Alteração do núcleo pedida por outra thread.
+pub type Job = Box<dyn FnOnce(&mut TrayCore) + Send>;
 
-impl TrayHandle {
-    /// Canal para avisar a bandeja de mudanças de estado.
-    pub fn notifier(&self) -> TrayNotifier {
-        self.notifier.clone()
-    }
-
-    /// Remove o ícone do barramento e aguarda o término do serviço.
-    pub fn shutdown(self) {
-        self.handle.shutdown().wait();
-    }
+/// Entrega um [`Job`] na thread dona da bandeja. Devolve `false` se a
+/// bandeja já terminou (quem chama pode parar).
+pub trait Dispatch: Send + Sync {
+    fn dispatch(&self, job: Job) -> bool;
 }
 
 /// Envia o estado mais recente para a bandeja, sem bloquear.
@@ -116,57 +115,34 @@ impl TrayNotifier {
     }
 }
 
-/// Registra o ícone na bandeja. `flags.quit` é ligado quando o usuário
-/// escolhe "Sair"; `flags.restart`, depois de instalar uma atualização.
-pub fn spawn(
-    services: TrayServices,
-    initial: AppState,
-    flags: TrayFlags,
-) -> Result<TrayHandle, TrayError> {
-    let check_updates = services.check_updates.clone();
-    let mut tray = MiraxTray {
-        services,
-        flags,
-        state: initial,
-        presets: Vec::new(),
-        icons: Vec::new(),
-        update: UpdateState::None,
-        status: None,
-        handle: None,
-    };
-    tray.reload_presets();
-    tray.render_icons();
-
-    let handle = tray.spawn().map_err(|e| TrayError(e.to_string()))?;
-    let own = handle.clone();
-    handle.update(move |t| t.handle = Some(own));
-
-    let checker = handle.clone();
+/// Inicia as threads de fundo da bandeja (atualizações e repasse de
+/// estado) e devolve o canal que o controlador usa para avisar mudanças.
+pub fn start_threads(
+    check_updates: Arc<CheckForUpdates>,
+    dispatcher: Arc<dyn Dispatch>,
+) -> Result<TrayNotifier, TrayError> {
+    let checker = dispatcher.clone();
     thread::Builder::new()
         .name("mirax-updates".into())
         .spawn(move || check_updates_periodically(check_updates, checker))
         .map_err(|e| TrayError(e.to_string()))?;
 
     let (tx, rx) = mpsc::channel();
-    let updater = handle.clone();
     thread::Builder::new()
         .name("mirax-tray".into())
-        .spawn(move || forward_updates(rx, updater))
+        .spawn(move || forward_updates(rx, dispatcher))
         .map_err(|e| TrayError(e.to_string()))?;
-    Ok(TrayHandle {
-        handle,
-        notifier: TrayNotifier(tx),
-    })
+    Ok(TrayNotifier(tx))
 }
 
 /// Aplica na bandeja os estados recebidos (só o mais recente de cada rajada).
-/// Termina quando todos os [`TrayNotifier`] são descartados ou o serviço fecha.
-fn forward_updates(rx: Receiver<AppState>, handle: Handle<MiraxTray>) {
+/// Termina quando todos os [`TrayNotifier`] são descartados ou a bandeja fecha.
+fn forward_updates(rx: Receiver<AppState>, dispatcher: Arc<dyn Dispatch>) {
     while let Ok(mut state) = rx.recv() {
         while let Ok(newer) = rx.try_recv() {
             state = newer;
         }
-        if handle.update(|tray| tray.refresh(state)).is_none() {
+        if !dispatcher.dispatch(Box::new(move |tray| tray.refresh(state))) {
             break;
         }
     }
@@ -174,11 +150,11 @@ fn forward_updates(rx: Receiver<AppState>, handle: Handle<MiraxTray>) {
 
 /// Pergunta por atualizações agora e depois a cada [`UPDATE_POLL`].
 /// Erros (sem rede etc.) só vão para o log: nunca derrubam o overlay.
-fn check_updates_periodically(uc: Arc<CheckForUpdates>, handle: Handle<MiraxTray>) {
+fn check_updates_periodically(uc: Arc<CheckForUpdates>, dispatcher: Arc<dyn Dispatch>) {
     loop {
         match uc.execute(false) {
             Ok(Some(release)) => {
-                if handle.update(|t| t.offer_update(release)).is_none() {
+                if !dispatcher.dispatch(Box::new(move |t| t.offer_update(release))) {
                     break;
                 }
             }
@@ -189,47 +165,96 @@ fn check_updates_periodically(uc: Arc<CheckForUpdates>, handle: Handle<MiraxTray
     }
 }
 
-struct MiraxTray {
+/// Estado e ações da bandeja, independentes do backend.
+pub struct TrayCore {
     services: TrayServices,
     flags: TrayFlags,
     state: AppState,
     presets: Vec<Preset>,
-    icons: Vec<ksni::Icon>,
+    /// Mira renderizada (fonte dos ícones).
+    image: RenderedImage,
     update: UpdateState,
     /// Mensagem curta mostrada na dica do ícone (resultado da atualização).
     status: Option<String>,
-    /// O próprio serviço, para as threads de instalação avisarem o fim.
-    handle: Option<Handle<MiraxTray>>,
+    /// Entrega alterações na thread da bandeja (a instalação avisa o fim por ela).
+    dispatcher: Option<Arc<dyn Dispatch>>,
 }
 
-impl MiraxTray {
-    fn refresh(&mut self, state: AppState) {
-        self.state = state;
-        self.reload_presets();
-        self.render_icons();
+impl TrayCore {
+    pub fn new(services: TrayServices, initial: AppState, flags: TrayFlags) -> Self {
+        let mut core = Self {
+            services,
+            flags,
+            state: initial,
+            presets: Vec::new(),
+            image: RenderedImage::empty(0),
+            update: UpdateState::None,
+            status: None,
+            dispatcher: None,
+        };
+        core.reload_presets();
+        core.render_image();
+        core
     }
 
-    fn reload_presets(&mut self) {
+    pub fn set_dispatcher(&mut self, dispatcher: Arc<dyn Dispatch>) {
+        self.dispatcher = Some(dispatcher);
+    }
+
+    pub fn check_updates(&self) -> Arc<CheckForUpdates> {
+        self.services.check_updates.clone()
+    }
+
+    pub fn visible(&self) -> bool {
+        self.state.overlay.visible
+    }
+
+    /// Mira renderizada e se o ícone deve aparecer esmaecido (mira oculta).
+    pub fn icon_source(&self) -> (&RenderedImage, bool) {
+        (&self.image, !self.state.overlay.visible)
+    }
+
+    pub fn refresh(&mut self, state: AppState) {
+        self.state = state;
+        self.reload_presets();
+        self.render_image();
+    }
+
+    pub fn reload_presets(&mut self) {
         match self.services.presets.list() {
             Ok(list) => self.presets = list,
             Err(e) => eprintln!("mirax-overlay: bandeja: falha ao ler os presets ({e})"),
         }
     }
 
-    fn render_icons(&mut self) {
-        let image = self.services.renderer.render(&self.state.crosshair);
-        let faded = !self.state.overlay.visible;
-        self.icons = ICON_SIZES
-            .iter()
-            .map(|&size| icon::crosshair_icon(&image, size, faded))
-            // Mira sem pixels visíveis (ex.: imagem ausente): usa o ícone do tema.
-            .filter(|i| i.data.as_chunks::<4>().0.iter().any(|px| px[0] > 0))
-            .map(|i| ksni::Icon {
-                width: i.width,
-                height: i.height,
-                data: i.data,
-            })
-            .collect();
+    fn render_image(&mut self) {
+        self.image = self.services.renderer.render(&self.state.crosshair);
+    }
+
+    /// Itens do menu para o estado atual.
+    pub fn menu(&self) -> Vec<Entry> {
+        menu::build(
+            self.state.overlay.visible,
+            &self.presets,
+            &self.state.crosshair,
+            self.update_item().as_ref(),
+        )
+    }
+
+    /// Texto da dica do ícone (abaixo do título "Mirax").
+    pub fn tooltip(&self) -> String {
+        let visibility = if self.state.overlay.visible {
+            "Mira visível"
+        } else {
+            "Mira oculta"
+        };
+        match (&self.status, &self.update) {
+            (Some(status), _) => format!("{visibility}\n{status}"),
+            (None, UpdateState::Available(r)) => {
+                format!("{visibility}\nVersão {} disponível", r.version)
+            }
+            _ => visibility.into(),
+        }
     }
 
     fn offer_update(&mut self, release: ReleaseInfo) {
@@ -255,7 +280,7 @@ impl MiraxTray {
         let UpdateState::Available(release) = &self.update else {
             return;
         };
-        let (Some(handle), release) = (self.handle.clone(), release.clone()) else {
+        let (Some(dispatcher), release) = (self.dispatcher.clone(), release.clone()) else {
             return;
         };
         self.update = UpdateState::Installing(release.clone());
@@ -265,7 +290,7 @@ impl MiraxTray {
             .name("mirax-instalar".into())
             .spawn(move || {
                 let result = uc.execute(&release).map_err(|e| e.to_string());
-                handle.update(move |t| t.install_finished(release, result));
+                dispatcher.dispatch(Box::new(move |t| t.install_finished(release, result)));
             });
         if let Err(e) = spawned {
             self.install_finished_err(format!("não foi possível iniciar a atualização ({e})"));
@@ -313,7 +338,16 @@ impl MiraxTray {
         }
     }
 
-    fn perform(&mut self, action: Action) {
+    /// Alterna a visibilidade a partir do estado gravado (atalho de teclado).
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn toggle_visibility(&mut self) {
+        match self.services.visibility.execute(Visibility::Toggle) {
+            Ok(visible) => self.state.overlay.visible = visible,
+            Err(e) => eprintln!("mirax-overlay: não foi possível alternar a mira ({e})"),
+        }
+    }
+
+    pub fn perform(&mut self, action: Action) {
         let result = match action {
             Action::OpenEditor => self.services.open_editor.execute(),
             Action::SetVisible(visible) => {
@@ -325,7 +359,6 @@ impl MiraxTray {
                 self.services.visibility.execute(v).map(|visible| {
                     // Reflete já; o overlay confirmará ao recarregar o estado.
                     self.state.overlay.visible = visible;
-                    self.render_icons();
                 })
             }
             Action::ApplyPreset(i) => match self.presets.get(i) {
@@ -335,7 +368,7 @@ impl MiraxTray {
                     .apply(preset.crosshair.clone())
                     .map(|state| {
                         self.state = state;
-                        self.render_icons();
+                        self.render_image();
                     }),
                 None => Ok(()),
             },
@@ -351,113 +384,5 @@ impl MiraxTray {
         if let Err(e) = result {
             eprintln!("mirax-overlay: bandeja: {e}");
         }
-    }
-}
-
-/// Traduz o modelo puro do menu para itens do `ksni`.
-fn to_ksni(entries: Vec<Entry>) -> Vec<ksni::MenuItem<MiraxTray>> {
-    use ksni::menu::{CheckmarkItem, StandardItem, SubMenu};
-    entries
-        .into_iter()
-        .map(|entry| match entry {
-            Entry::Item { label, action } => StandardItem {
-                label,
-                activate: Box::new(move |t: &mut MiraxTray| t.perform(action.clone())),
-                ..Default::default()
-            }
-            .into(),
-            Entry::Check {
-                label,
-                checked,
-                action,
-            } => CheckmarkItem {
-                label,
-                checked,
-                activate: Box::new(move |t: &mut MiraxTray| t.perform(action.clone())),
-                ..Default::default()
-            }
-            .into(),
-            Entry::Disabled { label } => StandardItem {
-                label,
-                enabled: false,
-                ..Default::default()
-            }
-            .into(),
-            Entry::Submenu { label, entries } => SubMenu {
-                label,
-                submenu: to_ksni(entries),
-                ..Default::default()
-            }
-            .into(),
-            Entry::Separator => ksni::MenuItem::Separator,
-        })
-        .collect()
-}
-
-impl ksni::Tray for MiraxTray {
-    fn id(&self) -> String {
-        ID.into()
-    }
-
-    fn title(&self) -> String {
-        TITLE.into()
-    }
-
-    fn icon_name(&self) -> String {
-        // Hosts costumam preferir o nome ao pixmap: só o usamos como fallback.
-        if self.icons.is_empty() {
-            FALLBACK_ICON.into()
-        } else {
-            String::new()
-        }
-    }
-
-    fn icon_pixmap(&self) -> Vec<ksni::Icon> {
-        self.icons.clone()
-    }
-
-    fn tool_tip(&self) -> ksni::ToolTip {
-        ksni::ToolTip {
-            title: TITLE.into(),
-            description: {
-                let visibility = if self.state.overlay.visible {
-                    "Mira visível"
-                } else {
-                    "Mira oculta"
-                };
-                match (&self.status, &self.update) {
-                    (Some(status), _) => format!("{visibility}\n{status}"),
-                    (None, UpdateState::Available(r)) => {
-                        format!("{visibility}\nVersão {} disponível", r.version)
-                    }
-                    _ => visibility.into(),
-                }
-            },
-            ..Default::default()
-        }
-    }
-
-    /// Clique esquerdo.
-    fn activate(&mut self, _x: i32, _y: i32) {
-        self.perform(Action::OpenEditor);
-    }
-
-    /// Clique do meio.
-    fn secondary_activate(&mut self, _x: i32, _y: i32) {
-        self.perform(Action::SetVisible(!self.state.overlay.visible));
-    }
-
-    fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
-        to_ksni(menu::build(
-            self.state.overlay.visible,
-            &self.presets,
-            &self.state.crosshair,
-            self.update_item().as_ref(),
-        ))
-    }
-
-    /// Presets podem ter sido criados no editor desde a última abertura.
-    fn menu_about_to_show(&mut self) {
-        self.reload_presets();
     }
 }

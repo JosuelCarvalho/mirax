@@ -1,9 +1,14 @@
 //! # mirax-overlay
 //!
 //! Raiz de composição do overlay: monta os adaptadores de infraestrutura,
-//! injeta-os nos casos de uso e entrega os quadros à camada Wayland.
+//! injeta-os nos casos de uso e entrega os quadros à camada de apresentação
+//! da plataforma:
 //!
-//! ## Encerramento (SIGTERM/SIGINT)
+//! - Linux: superfície Wayland `wlr-layer-shell` (`wayland`) + bandeja SNI;
+//! - Windows: janela Win32 em camadas, clicável "através", com bandeja e
+//!   atalhos globais na mesma thread (`win32`).
+//!
+//! ## Encerramento
 //!
 //! Também encerra limpo pelo item "Sair" do ícone na bandeja.
 //!
@@ -12,59 +17,82 @@
 //! - Encerramento **limpo**: se o arquivo de PID for removido (por exemplo,
 //!   pelo editor), o overlay percebe no próximo tique do timer e sai,
 //!   descartando o guard normalmente.
-//! - Encerramento por **sinal**: o processo morre e o arquivo de PID fica para
-//!   trás; o `PidFile::acquire` seguinte detecta o PID obsoleto e o reaproveita.
+//! - Encerramento por **sinal** (ou `TerminateProcess` no Windows): o
+//!   processo morre e o arquivo de PID fica para trás; o `PidFile::acquire`
+//!   seguinte detecta o PID obsoleto e o reaproveita.
 //!
 //! ## Reinício após atualização
 //!
-//! Quando a bandeja instala uma versão nova, o laço sai como em "Sair"; depois
-//! de liberar o arquivo de PID, `main` dispara um processo destacado
-//! (`sh -c 'sleep 1; exec <mirax-overlay>'`) que inicia o binário novo.
+//! Linux: quando a bandeja instala uma versão nova, o laço sai como em
+//! "Sair"; depois de liberar o arquivo de PID, `main` dispara um processo
+//! destacado (`sh -c 'sleep 1; exec <mirax-overlay>'`) que inicia o binário
+//! novo. Windows: o instalador (`setup.exe`) assume, o overlay só sai e o
+//! próprio instalador o reabre no final.
+
+// Sem janela de console no Windows (o overlay é um programa de bandeja).
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod controller;
 mod frame;
+mod hotkeys;
+mod tick;
 mod tray;
+#[cfg(target_os = "linux")]
 mod wayland;
+#[cfg(windows)]
+mod win32;
 
 use std::io::ErrorKind;
-use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
 use mirax_application::{
-    CheckForUpdates, CrosshairRenderer, EditCrosshair, EditorLauncher, InstallUpdate,
+    CheckForUpdates, CrosshairRenderer, EditCrosshair, EditorLauncher, InstallUpdate, LinkOpener,
     ManagePresets, OpenEditor, PresetRepository, StateRepository, ToggleVisibility,
 };
 use mirax_domain::{AppState, Version};
 use mirax_infrastructure::{
-    legacy, session_env, AppPaths, FileChangeDetector, GitHubReleaseSource, JsonPresetRepository,
+    legacy, AppPaths, FileChangeDetector, GitHubReleaseSource, JsonPresetRepository,
     JsonStateRepository, JsonUpdatePrefsRepository, PidFile, ProcessEditorLauncher, SelfUpdater,
-    SystemClock, TinySkiaRenderer, XdgLinkOpener,
+    SystemClock, TinySkiaRenderer,
 };
 
 use controller::{ChangeSource, OverlayController, StateObserver};
-use tray::{TrayFlags, TrayHandle, TrayNotifier, TrayServices};
-use wayland::{Tick, WaylandError};
+use tray::{TrayFlags, TrayNotifier, TrayServices};
 
 /// Intervalo de verificação de alterações no arquivo de estado.
 const POLL_INTERVAL: Duration = Duration::from_millis(150);
+
+/// Tudo o que o laço da plataforma precisa, já montado.
+pub struct Overlay {
+    pub controller: OverlayController,
+    pub tray: TrayServices,
+    pub flags: TrayFlags,
+    pub pid_file: PathBuf,
+}
 
 fn main() -> ExitCode {
     // Antes de qualquer thread (bandeja) ou conexão Wayland — set_var é
     // seguro com o processo ainda single-thread. Iniciado por uma unidade
     // systemd do COSMIC, o ambiente pode não ter WAYLAND_DISPLAY; o valor
     // recuperado também é herdado pelo editor aberto pela bandeja.
-    if session_env::ensure_wayland_display() == session_env::WaylandEnv::NotFound {
-        eprintln!(
-            "mirax-overlay: nenhuma sessão Wayland encontrada (WAYLAND_DISPLAY \
-             não definido e nenhum socket wayland-N em $XDG_RUNTIME_DIR)"
-        );
-        return ExitCode::FAILURE;
+    #[cfg(target_os = "linux")]
+    {
+        use mirax_infrastructure::session_env;
+        if session_env::ensure_wayland_display() == session_env::WaylandEnv::NotFound {
+            eprintln!(
+                "mirax-overlay: nenhuma sessão Wayland encontrada (WAYLAND_DISPLAY \
+                 não definido e nenhum socket wayland-N em $XDG_RUNTIME_DIR)"
+            );
+            return ExitCode::FAILURE;
+        }
     }
+    // Antes de criar qualquer janela: pixels físicos (mira nítida em 125%, 150%…).
+    #[cfg(windows)]
+    win32::enable_per_monitor_dpi();
 
     let paths = AppPaths::from_env();
     // Configuração do nome antigo (Retícula), se for a primeira execução.
@@ -85,25 +113,33 @@ fn main() -> ExitCode {
         }
     };
 
+    // Sem console no Windows: diagnósticos vão para mirax-overlay.log ao
+    // lado do arquivo de PID (depois do guard, para uma segunda instância
+    // não apagar o registro da que está rodando).
+    #[cfg(windows)]
+    if let Some(dir) = paths.pid_file.parent() {
+        win32::redirect_stderr_if_missing(&dir.join("mirax-overlay.log"));
+    }
+
     let repo: Arc<dyn StateRepository> =
         Arc::new(JsonStateRepository::new(paths.state_file.clone()));
     let renderer: Arc<dyn CrosshairRenderer> = Arc::new(TinySkiaRenderer::new());
-    let mut controller = build_controller(&paths, repo.clone(), renderer.clone());
+    let overlay = Overlay {
+        controller: build_controller(&paths, repo.clone(), renderer.clone()),
+        tray: tray_services(&paths, repo, renderer),
+        flags: TrayFlags::default(),
+        pid_file: paths.pid_file.clone(),
+    };
+    let restart = overlay.flags.restart.clone();
 
-    let flags = TrayFlags::default();
-    let tray = start_tray(&paths, repo, renderer, controller.state(), flags.clone());
-    if let Some(tray) = &tray {
-        controller.observe(Box::new(tray.notifier()));
-    }
-
-    let result = run(controller, paths.pid_file.clone(), flags.quit);
-    if let Some(tray) = tray {
-        tray.shutdown();
-    }
+    #[cfg(target_os = "linux")]
+    let result = run_linux(overlay).map_err(|e| e.to_string());
+    #[cfg(windows)]
+    let result = win32::run(overlay, POLL_INTERVAL).map_err(|e| e.to_string());
 
     // Libera o arquivo de PID antes de iniciar o overlay novo.
     drop(pid_guard);
-    if flags.restart.load(Ordering::SeqCst) {
+    if restart.load(Ordering::SeqCst) {
         restart_with_new_binary();
     }
 
@@ -140,20 +176,26 @@ fn build_controller(
     OverlayController::new(EditCrosshair::new(repo), renderer, changes)
 }
 
-/// Monta os casos de uso da bandeja e a registra. Sem bandeja disponível
-/// (sem barramento de sessão ou sem host SNI), o overlay segue sem ela.
-fn start_tray(
+/// Abre endereços no navegador padrão da plataforma.
+fn link_opener() -> Arc<dyn LinkOpener> {
+    #[cfg(windows)]
+    let opener = Arc::new(mirax_infrastructure::ShellLinkOpener);
+    #[cfg(not(windows))]
+    let opener = Arc::new(mirax_infrastructure::XdgLinkOpener);
+    opener
+}
+
+/// Monta os casos de uso da bandeja (e dos atalhos, no Windows).
+fn tray_services(
     paths: &AppPaths,
     repo: Arc<dyn StateRepository>,
     renderer: Arc<dyn CrosshairRenderer>,
-    initial: &AppState,
-    flags: TrayFlags,
-) -> Option<TrayHandle> {
+) -> TrayServices {
     let presets: Arc<dyn PresetRepository> =
         Arc::new(JsonPresetRepository::new(paths.presets_file.clone()));
     let launcher: Arc<dyn EditorLauncher> =
         Arc::new(ProcessEditorLauncher::new(AppPaths::editor_binary()));
-    let services = TrayServices {
+    TrayServices {
         edit: EditCrosshair::new(repo.clone()),
         visibility: ToggleVisibility::new(repo),
         presets: ManagePresets::new(presets),
@@ -169,10 +211,22 @@ fn start_tray(
             Arc::new(SelfUpdater::for_current_process(
                 paths.update_cache_dir.clone(),
             )),
-            Arc::new(XdgLinkOpener),
+            link_opener(),
         )),
-    };
-    match tray::spawn(services, initial.clone(), flags) {
+    }
+}
+
+/// Linux: registra a bandeja (SNI) e roda o laço Wayland. Sem bandeja
+/// disponível (sem barramento de sessão ou sem host SNI), segue sem ela.
+#[cfg(target_os = "linux")]
+fn run_linux(overlay: Overlay) -> Result<(), wayland::WaylandError> {
+    let Overlay {
+        mut controller,
+        tray: services,
+        flags,
+        pid_file,
+    } = overlay;
+    let tray = match tray::spawn(services, controller.state().clone(), flags.clone()) {
         Ok(handle) => Some(handle),
         Err(e) => {
             eprintln!(
@@ -181,29 +235,20 @@ fn start_tray(
             );
             None
         }
+    };
+    if let Some(tray) = &tray {
+        controller.observe(Box::new(tray.notifier()));
     }
-}
 
-fn run(
-    mut controller: OverlayController,
-    pid_file: PathBuf,
-    quit: Arc<AtomicBool>,
-) -> Result<(), WaylandError> {
     let initial = controller.frame();
-    wayland::run(initial, POLL_INTERVAL, move || {
-        if quit.load(Ordering::SeqCst) {
-            eprintln!("mirax-overlay: \"Sair\" escolhido na bandeja; encerrando");
-            return Tick::Quit;
-        }
-        if !pid_file.exists() {
-            eprintln!("mirax-overlay: arquivo de PID removido; encerrando");
-            return Tick::Quit;
-        }
-        match controller.poll() {
-            Some(frame) => Tick::Redraw(frame),
-            None => Tick::Idle,
-        }
-    })
+    let quit = flags.quit;
+    let result = wayland::run(initial, POLL_INTERVAL, move || {
+        tick::next(&mut controller, &pid_file, &quit)
+    });
+    if let Some(tray) = tray {
+        tray.shutdown();
+    }
+    result
 }
 
 /// Versão deste binário (do `Cargo.toml` do workspace).
@@ -213,7 +258,11 @@ fn current_version() -> Version {
 
 /// Inicia o overlay recém-instalado num processo destacado. O `sleep` dá
 /// tempo deste processo terminar (e o compositor soltar a superfície).
+#[cfg(unix)]
 fn restart_with_new_binary() {
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, Stdio};
+
     let program = AppPaths::overlay_binary();
     let spawned = Command::new("sh")
         .args(["-c", "sleep 1; exec \"$0\""])
@@ -231,3 +280,8 @@ fn restart_with_new_binary() {
         Err(e) => eprintln!("mirax-overlay: não foi possível reiniciar ({e}); rode: mirax start"),
     }
 }
+
+/// No Windows quem reabre o overlay é o instalador (`InstallOutcome::Handoff`);
+/// a flag `restart` nunca é ligada lá.
+#[cfg(windows)]
+fn restart_with_new_binary() {}

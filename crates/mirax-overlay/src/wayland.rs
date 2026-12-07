@@ -36,19 +36,10 @@ use smithay_client_toolkit::{
 };
 
 use crate::frame::Frame;
+use crate::tick::Tick;
 
 /// Namespace da camada (aparece para o compositor / regras de janela).
 const NAMESPACE: &str = "mirax";
-
-/// O que o laço deve fazer após cada verificação periódica.
-pub enum Tick {
-    /// Nada mudou.
-    Idle,
-    /// Há um novo quadro para exibir.
-    Redraw(Frame),
-    /// Encerrar o overlay de forma limpa.
-    Quit,
-}
 
 #[derive(Debug)]
 pub enum WaylandError {

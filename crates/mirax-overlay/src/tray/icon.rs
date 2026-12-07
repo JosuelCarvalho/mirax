@@ -1,9 +1,10 @@
 //! Ícone da bandeja a partir da mira renderizada (módulo puro: só bytes).
 //!
 //! O renderizador entrega RGBA **pré-multiplicado** de tamanho variável. O
-//! StatusNotifierItem espera pixmaps quadrados em ARGB32 na ordem de bytes
-//! de rede (**A, R, G, B** por pixel) e, por costume dos hosts, com alfa
-//! **não** pré-multiplicado.
+//! StatusNotifierItem (Linux) espera pixmaps quadrados em ARGB32 na ordem de
+//! bytes de rede (**A, R, G, B** por pixel) e, por costume dos hosts, com
+//! alfa **não** pré-multiplicado. O `HICON` de 32 bits do Windows usa
+//! **B, G, R, A** por pixel, também com alfa não pré-multiplicado.
 
 use mirax_application::RenderedImage;
 
@@ -13,6 +14,7 @@ const MARGIN_DIVISOR: u32 = 16;
 const HIDDEN_FADE: f32 = 0.4;
 
 /// Pixmap pronto para o SNI.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArgbIcon {
     pub width: i32,
@@ -24,6 +26,7 @@ pub struct ArgbIcon {
 /// Monta um ícone `size`×`size`: recorta a área visível da mira, ajusta-a
 /// ao quadrado (com margem) e converte para ARGB32. Se `faded`, reduz a
 /// opacidade (mira oculta).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub fn crosshair_icon(image: &RenderedImage, size: u32, faded: bool) -> ArgbIcon {
     let mut fitted = fit_square(image, size);
     if faded {
@@ -34,6 +37,28 @@ pub fn crosshair_icon(image: &RenderedImage, size: u32, faded: bool) -> ArgbIcon
         height: fitted.height as i32,
         data: premultiplied_rgba_to_argb32(&fitted.rgba),
     }
+}
+
+/// Ícone `size`×`size` para o Windows: bytes B,G,R,A (alfa não
+/// pré-multiplicado), linha a linha de cima para baixo.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn crosshair_icon_bgra(image: &RenderedImage, size: u32, faded: bool) -> Vec<u8> {
+    let mut fitted = fit_square(image, size);
+    if faded {
+        fade(&mut fitted.rgba, HIDDEN_FADE);
+    }
+    premultiplied_rgba_to_bgra(&fitted.rgba)
+}
+
+/// Converte RGBA pré-multiplicado → B,G,R,A não pré-multiplicado.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn premultiplied_rgba_to_bgra(rgba: &[u8]) -> Vec<u8> {
+    premultiplied_rgba_to_argb32(rgba)
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|&[a, r, g, b]| [b, g, r, a])
+        .collect()
 }
 
 /// Converte RGBA pré-multiplicado → A,R,G,B não pré-multiplicado.
@@ -152,6 +177,22 @@ mod tests {
             premultiplied_rgba_to_argb32(&[0, 0, 255, 255]),
             vec![255, 0, 0, 255]
         );
+    }
+
+    #[test]
+    fn windows_icons_are_bgra_straight_alpha() {
+        // Vermelho opaco → B,G,R,A = 00,00,FF,FF.
+        assert_eq!(
+            premultiplied_rgba_to_bgra(&[255, 0, 0, 255]),
+            vec![0, 0, 255, 255]
+        );
+        // Vermelho a 50% pré-multiplicado (64,0,0,128) → R = 128, A = 128.
+        assert_eq!(
+            premultiplied_rgba_to_bgra(&[64, 0, 0, 128]),
+            vec![0, 0, 128, 128]
+        );
+        let icon = crosshair_icon_bgra(&RenderedImage::empty(10), 16, false);
+        assert_eq!(icon.len(), 16 * 16 * 4);
     }
 
     #[test]
