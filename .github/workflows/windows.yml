@@ -1,0 +1,92 @@
+name: Windows
+
+# Compila, testa e empacota o Mirax para Windows (x86_64, MSVC):
+#   dist/mirax-<versão>-x86_64-windows.zip        (portátil)
+#   dist/mirax-<versão>-x86_64-windows-setup.exe  (Inno Setup, por usuário)
+#   dist/SHA256SUMS                               (dos dois acima)
+# publicados como artefato "mirax-windows" do workflow (ainda não entram nas
+# releases — ver o TODO em release.yml).
+
+on:
+  push:
+    branches: [windows]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  windows:
+    name: Compilar, testar e empacotar (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Formatação
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Testes
+        run: cargo test --workspace --locked
+
+      - name: Compilar (release)
+        run: cargo build --release --locked
+
+      # O build.rs embute ícone e versão (winresource + rc.exe do Windows SDK).
+      - name: Conferir ícone e versão nos .exe
+        run: |
+          foreach ($exe in 'mirax.exe', 'mirax-overlay.exe') {
+            $info = (Get-Item "target/release/$exe").VersionInfo
+            "{0}: {1} {2} — {3}" -f $exe, $info.ProductName, $info.FileVersion, $info.FileDescription
+            if ($info.ProductName -ne 'Mirax') { throw "$exe sem informações de versão" }
+          }
+
+      # O ISCC costuma vir na imagem windows-latest; se não, instala pelo choco.
+      - name: Inno Setup
+        run: |
+          $iscc = Get-Command iscc.exe -ErrorAction SilentlyContinue
+          if (-not $iscc -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Pacotes (.zip, setup.exe, SHA256SUMS)
+        run: ./packaging/windows/package.ps1 -SkipBuild
+
+      - name: Conferir pacotes
+        run: |
+          Get-ChildItem dist | Format-Table Name, Length
+          Get-Content dist/SHA256SUMS | ForEach-Object {
+            $hash, $name = $_ -split '  ', 2
+            $actual = (Get-FileHash -Algorithm SHA256 "dist/$name").Hash.ToLowerInvariant()
+            if ($actual -ne $hash) { throw "SHA-256 não confere: $name" }
+            "OK  $name"
+          }
+          $zip = Get-ChildItem dist/mirax-*-x86_64-windows.zip
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $entries = [IO.Compression.ZipFile]::OpenRead($zip.FullName).Entries.FullName
+          $entries
+          foreach ($f in 'mirax.exe', 'mirax-overlay.exe', 'LICENSE.txt', 'README.md') {
+            if (-not ($entries | Where-Object { $_ -like "*/$f" -or $_ -like "*\$f" })) { throw "o .zip não contém $f" }
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mirax-windows
+          path: |
+            dist/mirax-*-x86_64-windows.zip
+            dist/mirax-*-x86_64-windows-setup.exe
+            dist/SHA256SUMS
+          if-no-files-found: error
