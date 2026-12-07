@@ -10,14 +10,14 @@ enxerga aquilo que declara no seu `Cargo.toml`.
 flowchart TB
     subgraph drivers["Drivers / raízes de composição"]
         editor["mirax<br/>(crates/mirax-editor)<br/>egui/eframe + CLI"]
-        overlay["mirax-overlay<br/>(crates/mirax-overlay)<br/>Wayland layer-shell + bandeja (SNI)"]
+        overlay["mirax-overlay<br/>(crates/mirax-overlay)<br/>Wayland layer-shell + bandeja (SNI)<br/>ou janela Win32 + Shell_NotifyIcon"]
     end
 
     subgraph infra["Infraestrutura (crates/mirax-infrastructure)"]
         repos["JsonStateRepository<br/>JsonPresetRepository"]
         codec["Base64ShareCodec"]
         render["TinySkiaRenderer"]
-        proc["PidFileOverlayProcess<br/>DesktopFileAutostart<br/>FileChangeDetector<br/>ProcessEditorLauncher"]
+        proc["PidFileOverlayProcess<br/>DesktopFileAutostart / RegistryRunAutostart<br/>FileChangeDetector<br/>ProcessEditorLauncher"]
     end
 
     subgraph app["Aplicação (crates/mirax-application)"]
@@ -43,9 +43,9 @@ flowchart TB
 |-----------------|--------------------------------------|--------------------|------------------------------------------------------|
 | Domínio         | `mirax-domain`                       | nada               | nenhuma                                              |
 | Aplicação       | `mirax-application`                  | domínio            | `thiserror`                                          |
-| Infraestrutura  | `mirax-infrastructure`               | domínio, aplicação | `serde`, `serde_json`, `base64`, `dirs`, `tiny-skia`, `ureq`, `sha2`, `flate2`, `tar` |
-| Overlay         | `mirax-overlay` (bin `mirax-overlay`)| todas              | `smithay-client-toolkit`, `ksni`                     |
-| Editor + CLI    | `mirax-editor` (bin `mirax`)         | todas              | `eframe`                                             |
+| Infraestrutura  | `mirax-infrastructure`               | domínio, aplicação | `serde`, `serde_json`, `base64`, `dirs`, `tiny-skia`, `ureq`, `sha2`, `image`; Unix: `flate2`, `tar`; Windows: `windows-sys` |
+| Overlay         | `mirax-overlay` (bin `mirax-overlay`)| todas              | Linux: `smithay-client-toolkit`, `ksni`; Windows: `windows-sys` |
+| Editor + CLI    | `mirax-editor` (bin `mirax`)         | todas              | `eframe` (no Windows com a feature `wgpu`), Windows: `windows-sys` |
 
 ### Regra de dependência
 
@@ -259,6 +259,69 @@ direito, por padrão).
 - Sem barramento de sessão ou sem host SNI, o overlay registra um aviso e
   segue sem bandeja.
 
+## Adaptadores por plataforma (Linux e Windows)
+
+Domínio e aplicação não sabem em que sistema rodam. A diferença entre Linux
+e Windows fica **só** em adaptadores de infraestrutura e nas camadas de
+apresentação dos dois binários, escolhidos por `#[cfg]` num único lugar —
+nunca dentro dos casos de uso.
+
+| Porta / necessidade      | Linux                                         | Windows                                                  |
+|--------------------------|-----------------------------------------------|----------------------------------------------------------|
+| Caminhos (`AppPaths`)    | `~/.config/mirax`, `$XDG_RUNTIME_DIR`, `~/.cache` | `%APPDATA%\mirax`, `%LOCALAPPDATA%\mirax` (PID, log, downloads) |
+| Processos (`os_process`) | `/proc/<pid>/comm` + `kill` + `process_group(0)` | `QueryFullProcessImageNameW`/Toolhelp32 + `TerminateProcess` + `CREATE_NO_WINDOW` |
+| `Autostart`              | `DesktopFileAutostart` (`~/.config/autostart`) | `RegistryRunAutostart` (`HKCU\…\CurrentVersion\Run`, valor `Mirax`) |
+| `LinkOpener`             | `XdgLinkOpener` (`xdg-open`)                  | `ShellLinkOpener` (`ShellExecuteW`)                      |
+| `ScreenshotFinder`       | Steam nativa/Debian/Flatpak em `~`            | `SteamPath` do registro + `Program Files`                |
+| `UpdateInstaller`        | `.tar.gz` (`~/.local`) ou `.deb` (`pkexec`)   | `setup.exe` silencioso → `InstallOutcome::Handoff`       |
+| `session_env`, `legacy`  | recupera `WAYLAND_DISPLAY`; importa `reticula` | não compilado / nada a importar                          |
+| Apresentação do overlay  | `wayland.rs` (layer-shell) + `tray/sni.rs`    | `win32/` (janela em camadas + `Shell_NotifyIconW` + atalhos) |
+| Editor                   | eframe/glow                                   | eframe/wgpu (Direct3D 12, WARP sem GPU), glow de reserva |
+
+Funções puras com a lógica de escolha são testadas no Linux também:
+`AppPaths::for_platform`, `windows_exe_matches`, `windows_run_command`,
+`SteamScreenshotFinder::windows_userdata_dirs`, `InstallKind::detect_windows`,
+nomes dos arquivos da release, `hotkeys::register` (atalho preferido ou
+reserva) e a conversão de pixels do ícone (`premultiplied_rgba_to_bgra`).
+
+### Overlay no Windows (`crates/mirax-overlay/src/win32/`)
+
+- **Uma thread, uma fila de mensagens.** Duas janelas da mesma classe: o
+  overlay (`WS_EX_LAYERED | TRANSPARENT | TOPMOST | TOOLWINDOW | NOACTIVATE`
+  — alfa por pixel, cliques passam, fora da barra de tarefas/Alt+Tab, nunca
+  ativada) e uma janela auxiliar oculta que recebe o temporizador de 150 ms,
+  os atalhos (`RegisterHotKey`), o ícone da bandeja, "TaskbarCreated" e o
+  fim de sessão.
+- O `wndproc` só **enfileira eventos**; o laço `GetMessageW` os trata depois
+  de cada mensagem, com acesso exclusivo ao estado. Assim não há reentrância
+  nem quando o menu da bandeja (`TrackPopupMenu`, que roda um laço modal)
+  está aberto.
+- O quadro é o mesmo do Wayland (`Frame`: B,G,R,A pré-multiplicado) e vai
+  direto para um DIB de 32 bits em `UpdateLayeredWindow(ULW_ALPHA)`. A
+  janela é centralizada no monitor principal; o deslocamento da mira já
+  vem na imagem. O processo é *per-monitor DPI aware v2* (pixels físicos) e
+  reafirma `HWND_TOPMOST` a cada ~1 s.
+- A bandeja usa o mesmo núcleo do Linux (`tray::TrayCore`: menu, ícone,
+  atualizações); só o backend muda. As threads de fundo entregam alterações
+  por `Dispatch` (no Windows, uma fila + `PostMessageW`).
+- Atalhos: `Win+F9` (mostrar/esconder) e `Win+Shift+F9` (abrir o editor);
+  se estiverem em uso, `Ctrl+Alt+F9` / `Ctrl+Alt+Shift+F9`.
+- Sem console (`windows_subsystem = "windows"`); o stderr vai para
+  `%LOCALAPPDATA%\mirax\mirax-overlay.log`.
+
+### Atualização no Windows
+
+O Windows não deixa trocar um `.exe` em execução. Por isso o
+`SelfUpdater` baixa `mirax-<versão>-x86_64-windows-setup.exe`, confere o
+SHA-256 com o `SHA256SUMS`, inicia o instalador com
+`/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-` e devolve
+`InstallOutcome::Handoff`: a bandeja e o editor **fecham sem reiniciar**. O
+instalador (`packaging/windows/mirax.iss`) encerra o que sobrar da pasta do
+programa (`mirax.exe stop` e depois à força) e, no fim da instalação
+silenciosa, reabre o overlay. Só instalações feitas pelo instalador (com
+`unins000.exe` ao lado) se atualizam; a versão `.zip` abre a página da
+release.
+
 ## Formato de persistência
 
 Arquivos em `~/.config/mirax/`:
@@ -433,7 +496,9 @@ flowchart LR
 |----------------------------------------|-----------------------------|
 | `mirax-<versão>-x86_64-linux.tar.gz`   | instalações em `~/.local`   |
 | `mirax_<versão>-1_amd64.deb`           | instalações pelo `.deb`     |
-| `SHA256SUMS`                           | verificação dos dois acima  |
+| `mirax-<versão>-x86_64-windows-setup.exe` | instalações pelo instalador do Windows |
+| `mirax-<versão>-x86_64-windows.zip`    | Windows portátil (não usado pelo atualizador) |
+| `SHA256SUMS`                           | verificação dos arquivos acima |
 
 O `.tar.gz` tem um diretório raiz `mirax-<versão>-x86_64-linux/` com
 `bin/mirax` e `bin/mirax-overlay`.
@@ -464,6 +529,11 @@ O `.tar.gz` tem um diretório raiz `mirax-<versão>-x86_64-linux/` com
   e documentação em `/usr/share/doc/mirax`).
 - `.github/workflows/release.yml` roda em tags `v*`: fmt, clippy, testes,
   `package.sh`, `cargo deb` e publica a GitHub Release com os artefatos.
+- Windows: `packaging/windows/package.ps1` gera o `.zip`, o instalador
+  (`mirax.iss`, Inno Setup 6) e o `SHA256SUMS`; `.github/workflows/windows.yml`
+  roda isso no `windows-latest`. Os `build.rs` embutem `assets/brand/mirax.ico`
+  e as informações de versão nos `.exe` (`winresource`, só compilando no
+  Windows); o `.ico` é gerado por `packaging/windows/make-ico.py`.
 - O editor embute o ícone (`assets/brand/png/`) com `include_bytes!` e o
   decodifica com `eframe::icon_data::from_png_bytes` (`gui/brand.rs`): ícone
   da janela e marca da barra superior, sem dependências extras.

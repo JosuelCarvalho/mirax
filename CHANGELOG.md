@@ -4,6 +4,27 @@ Todas as mudanças relevantes do Mirax são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+### Adicionado
+
+- **Windows 10/11 (em teste).** O overlay vira uma janela transparente,
+  sempre no topo e que ignora cliques (fora da barra de tarefas e do
+  Alt+Tab), nítida em qualquer escala de tela, com ícone e menu na bandeja
+  iguais aos do Linux. Atalhos globais: `Win+F9` mostra/esconde a mira e
+  `Win+Shift+F9` abre o editor (reserva: `Ctrl+Alt+F9` /
+  `Ctrl+Alt+Shift+F9`). "Iniciar com o Windows" pelo editor ou pelo
+  instalador.
+- Instalador por usuário (Inno Setup, sem administrador) e versão portátil
+  `.zip`. Instalado pelo instalador, o Mirax se atualiza sozinho.
+- Editor no Windows com Direct3D (funciona também em VMs sem GPU), sem
+  janela de console; a CLI (`mirax toggle`…) usa o console de quem chamou.
+
+### Alterado
+
+- O núcleo da bandeja (menu, ícone, atualizações) passa a ser o mesmo nas
+  duas plataformas; no Linux nada muda para o usuário.
+
 ## [0.1.2] - 2026-12-06
 
 > A tag v0.1.1 não gerou release (falha no pipeline); estas mudanças saem na 0.1.2.

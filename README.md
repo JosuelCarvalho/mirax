@@ -8,7 +8,8 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/licen%C3%A7a-PolyForm%20Noncommercial%201.0.0-blue" alt="Licença: PolyForm Noncommercial 1.0.0"></a>
 </p>
 
-**Mirax** é uma mira (crosshair) em overlay para Linux/Wayland. Ele desenha
+**Mirax** é uma mira (crosshair) em overlay para Linux/Wayland — e, em
+teste, para [Windows](#windows-em-teste). Ele desenha
 uma mira configurável no centro da tela, acima de qualquer janela — inclusive
 jogos em tela cheia — sem tocar no processo do jogo.
 
@@ -139,6 +140,63 @@ cd mirax
 Ou só compile: `cargo build --release` (binários em `target/release/mirax` e
 `target/release/mirax-overlay`).
 
+## Windows (em teste)
+
+A versão para Windows 10/11 (x86_64) está em fase de testes: os pacotes saem
+do workflow [Windows](.github/workflows/windows.yml) (artefato
+`mirax-windows`) e ainda não fazem parte das releases.
+
+### Instalação
+
+- **Instalador (recomendado):** rode `mirax-<versão>-x86_64-windows-setup.exe`.
+  Ele instala só para o seu usuário, sem pedir permissão de administrador, em
+  `%LOCALAPPDATA%\Programs\Mirax`, cria o atalho no menu Iniciar e oferece
+  "Iniciar o Mirax com o Windows". Desinstale por Configurações › Aplicativos.
+  Instalado assim, o Mirax se atualiza sozinho (ele fecha, instala e a mira
+  volta em alguns segundos).
+- **Portátil:** extraia `mirax-<versão>-x86_64-windows.zip` em qualquer pasta
+  e abra `mirax.exe`. Essa cópia não se atualiza sozinha.
+
+Confira os arquivos com o `SHA256SUMS` (PowerShell:
+`Get-FileHash .\mirax-<versão>-x86_64-windows-setup.exe`). Os executáveis
+ainda não são assinados, então o SmartScreen pode avisar na primeira vez
+("Mais informações › Executar assim mesmo").
+
+### Use o jogo em "Tela cheia em janela" (ou "Sem bordas")
+
+O overlay é uma janela "sempre no topo". Em **tela cheia exclusiva** o jogo
+assume a tela e nenhuma janela aparece por cima — a mira some. No CS2:
+Configurações › Vídeo › Modo de exibição › **Tela cheia em janela**.
+
+### Atalhos
+
+Com o overlay rodando (ícone na bandeja, perto do relógio):
+
+| Atalho          | Ação                       |
+|-----------------|----------------------------|
+| `Win+F9`        | Mostrar/esconder a mira    |
+| `Win+Shift+F9`  | Abrir o editor             |
+
+Se outro programa já usar essas teclas, o Mirax usa `Ctrl+Alt+F9` e
+`Ctrl+Alt+Shift+F9` (o que foi registrado fica em
+`%LOCALAPPDATA%\mirax\mirax-overlay.log`). No ícone da bandeja: clique
+esquerdo abre o editor, clique do meio mostra/esconde a mira e o direito abre
+o menu.
+
+A linha de comando também existe (`mirax toggle`, `mirax code`…), mas o
+`mirax.exe` é um programa gráfico: no `cmd` o prompt volta antes da resposta.
+No PowerShell, use `mirax toggle | Out-Host` para esperar.
+
+Arquivos: configuração em `%APPDATA%\mirax\` (mira e presets) e dados
+temporários em `%LOCALAPPDATA%\mirax\`.
+
+### Anti-cheat no Windows
+
+Assim como no Linux, o Mirax é **uma janela externa** por cima do jogo: não lê
+nem escreve na memória do jogo e não injeta nada no processo. Ainda assim,
+plataformas competitivas (como FACEIT e ligas/campeonatos) têm regras
+próprias e podem proibir miras de overlay — confira antes de usar.
+
 ## Uso
 
 1. Abra **Mirax** pelo menu de aplicativos (ou rode `mirax` no terminal).
@@ -261,6 +319,13 @@ cargo fmt --all                                         # formatação (rustfmt.
 ./scripts/package.sh                                    # gera dist/*.tar.gz + SHA256SUMS
 cargo deb -p mirax-editor                               # gera o .deb (requer cargo-deb)
 ```
+
+Windows: `pwsh packaging/windows/package.ps1` (no Windows, com Rust e
+[Inno Setup 6](https://jrsoftware.org/isinfo.php)) gera o `.zip`, o
+instalador e o `SHA256SUMS` em `dist/`. No Linux dá para conferir a
+compilação para Windows com
+`cargo clippy --target x86_64-pc-windows-gnu --workspace --all-targets -- -D warnings`
+(precisa do `gcc-mingw-w64-x86-64`, ou do `cargo-zigbuild` com o Zig).
 
 Arquitetura e decisões de projeto: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 Como contribuir: [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md).
