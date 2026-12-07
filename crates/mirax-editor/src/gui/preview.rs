@@ -336,7 +336,7 @@ impl PreviewPanel {
             ui.horizontal(|ui| {
                 let field = ui.add(
                     egui::TextEdit::singleline(&mut self.path_input)
-                        .hint_text("/caminho/para/imagem.png")
+                        .hint_text(crate::gui::platform::PREVIEW_PATH_HINT)
                         .desired_width(ui.available_width() - 70.0),
                 );
                 let submit = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));

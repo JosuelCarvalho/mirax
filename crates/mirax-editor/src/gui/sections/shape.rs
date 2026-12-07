@@ -235,7 +235,7 @@ fn image_group(ui: &mut Ui, c: &mut Crosshair) {
                 let mut text = c.image_path.clone().unwrap_or_default();
                 let response = ui.add(
                     egui::TextEdit::singleline(&mut text)
-                        .hint_text("/home/voce/Imagens/mira.png")
+                        .hint_text(crate::gui::platform::IMAGE_PATH_HINT)
                         .desired_width(f32::INFINITY)
                         .margin(vec2(8.0, 6.0)),
                 );

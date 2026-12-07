@@ -4,11 +4,11 @@ use eframe::egui::{self, Align, Layout, RichText, Ui};
 use mirax_application::ControlOverlay;
 use mirax_domain::OverlayState;
 
-use crate::gui::{overlay_status::OverlayStatus, theme, toast::Toasts, widgets};
+use crate::gui::{overlay_status::OverlayStatus, platform, theme, toast::Toasts, widgets};
 
-pub const TRAY_HINT: &str = "Fechar a janela não desliga a mira — ela continua ativa e fica \
-                             no ícone da bandeja (canto superior direito).";
+pub use platform::TRAY_HINT;
 
+#[cfg(not(windows))]
 const TOGGLE_COMMAND: &str = "mirax toggle";
 
 pub fn ui(
@@ -43,11 +43,17 @@ pub fn ui(
         });
         card.toggle("Mostrar mira", &mut overlay.visible);
         let mut autostart = status.autostart;
-        if card.toggle("Iniciar com o sistema", &mut autostart) {
+        if card.toggle(platform::AUTOSTART_LABEL, &mut autostart) {
             status.set_autostart(uc, autostart, toasts);
         }
     });
 
+    shortcut_card(ui, toasts);
+}
+
+/// Linux: o atalho é criado no ambiente (COSMIC) chamando `mirax toggle`.
+#[cfg(not(windows))]
+fn shortcut_card(ui: &mut Ui, toasts: &mut Toasts) {
     widgets::group(
         ui,
         "Atalho de teclado",
@@ -80,6 +86,37 @@ pub fn ui(
                     }
                 });
             });
+        },
+    );
+}
+
+/// Windows: o próprio overlay registra os atalhos globais.
+#[cfg(windows)]
+fn shortcut_card(ui: &mut Ui, _toasts: &mut Toasts) {
+    widgets::group(
+        ui,
+        "Atalhos de teclado",
+        Some(
+            "Funcionam com o overlay ativo. Se outro programa já usar essas teclas, o \
+             Mirax usa Ctrl+Alt+F9 e Ctrl+Alt+Shift+F9.",
+        ),
+        |card| {
+            for (keys, action) in [
+                ("Win+F9", "Mostrar ou esconder a mira"),
+                ("Win+Shift+F9", "Abrir o editor"),
+            ] {
+                card.row(action, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        egui::Frame::none()
+                            .fill(theme::FIELD)
+                            .rounding(6.0)
+                            .inner_margin(egui::Margin::symmetric(10.0, 5.0))
+                            .show(ui, |ui| {
+                                ui.label(RichText::new(keys).monospace().color(theme::ACCENT));
+                            });
+                    });
+                });
+            }
         },
     );
 }

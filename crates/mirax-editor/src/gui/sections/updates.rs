@@ -14,7 +14,7 @@ use mirax_application::InstallOutcome;
 use mirax_domain::{ReleaseInfo, Version};
 
 use crate::composition::{self, Services};
-use crate::gui::{theme, toast::Toasts, widgets};
+use crate::gui::{platform, theme, toast::Toasts, widgets};
 
 const PRIVACY_NOTE: &str = "O Mirax só consulta a página pública de versões do projeto \
                             no GitHub — nenhum dado seu é enviado.";
@@ -283,22 +283,14 @@ impl UpdatesSection {
                         action = Some(Action::Check);
                     }
                 });
-                widgets::helper(
-                    ui,
-                    "Se o sistema pedir sua senha, é para instalar o pacote. A mira \
-                     reinicia sozinha no final.",
-                );
+                widgets::helper(ui, platform::UPDATE_AVAILABLE_HINT);
             }
             Phase::Installing(r) => {
                 busy(
                     ui,
                     &format!("Baixando e instalando a versão {}…", r.version),
                 );
-                widgets::helper(
-                    ui,
-                    "Isso leva alguns segundos. Se aparecer um pedido de senha, confirme \
-                     para continuar.",
-                );
+                widgets::helper(ui, platform::UPDATE_INSTALLING_HINT);
             }
             Phase::Installed(v) => {
                 status(
@@ -334,11 +326,7 @@ impl UpdatesSection {
                     theme::WARNING,
                     &format!("Versão {} disponível", r.version),
                 );
-                body(
-                    ui,
-                    "Esta cópia do Mirax não foi instalada pelo pacote, então não se \
-                     atualiza sozinha. Baixe a versão nova na página do projeto.",
-                );
+                body(ui, platform::UPDATE_MANUAL);
                 if ui
                     .add(widgets::primary_button("Abrir página de download"))
                     .clicked()

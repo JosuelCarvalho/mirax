@@ -3,23 +3,25 @@
 //! casos de uso e as portas da camada de aplicação.
 
 use std::{
-    os::unix::process::CommandExt,
     process::{Command, Stdio},
     sync::Arc,
 };
 
 use mirax_application::{
     Autostart, CheckForUpdates, ConfigureUpdates, ControlOverlay, CrosshairRenderer, EditCrosshair,
-    InstallUpdate, ManagePresets, OverlayProcess, PresetRepository, PreviewBackgrounds, ShareCodec,
-    ShareCrosshair, StateRepository, ToggleVisibility, UpdatePrefsRepository,
+    InstallUpdate, LinkOpener, ManagePresets, OverlayProcess, PresetRepository, PreviewBackgrounds,
+    ShareCodec, ShareCrosshair, StateRepository, ToggleVisibility, UpdatePrefsRepository,
 };
 use mirax_domain::Version;
 use mirax_infrastructure::{
-    legacy, AppPaths, Base64ShareCodec, DesktopFileAutostart, GitHubReleaseSource,
-    ImageCrateLoader, JsonPresetRepository, JsonStateRepository, JsonUpdatePrefsRepository,
-    PidFileOverlayProcess, SelfUpdater, SteamScreenshotFinder, SystemClock, TinySkiaRenderer,
-    XdgLinkOpener,
+    legacy, AppPaths, Base64ShareCodec, GitHubReleaseSource, ImageCrateLoader,
+    JsonPresetRepository, JsonStateRepository, JsonUpdatePrefsRepository, PidFileOverlayProcess,
+    SelfUpdater, SteamScreenshotFinder, SystemClock, TinySkiaRenderer,
 };
+#[cfg(not(windows))]
+use mirax_infrastructure::{DesktopFileAutostart, XdgLinkOpener};
+#[cfg(windows)]
+use mirax_infrastructure::{RegistryRunAutostart, ShellLinkOpener};
 
 /// Serviços disponíveis para as camadas de apresentação.
 #[derive(Clone)]
@@ -57,10 +59,18 @@ impl Services {
             paths.pid_file.clone(),
             overlay_bin.clone(),
         ));
+        // Início automático: arquivo .desktop (XDG) ou valor Run do registro.
+        #[cfg(not(windows))]
         let autostart: Arc<dyn Autostart> = Arc::new(DesktopFileAutostart::new(
             paths.autostart_file.clone(),
             overlay_bin,
         ));
+        #[cfg(windows)]
+        let autostart: Arc<dyn Autostart> = Arc::new(RegistryRunAutostart::new(overlay_bin));
+        #[cfg(not(windows))]
+        let links: Arc<dyn LinkOpener> = Arc::new(XdgLinkOpener);
+        #[cfg(windows)]
+        let links: Arc<dyn LinkOpener> = Arc::new(ShellLinkOpener);
         let renderer: Arc<dyn CrosshairRenderer> = Arc::new(TinySkiaRenderer::new());
         let update_prefs: Arc<dyn UpdatePrefsRepository> =
             Arc::new(JsonUpdatePrefsRepository::new(paths.updates_file.clone()));
@@ -83,7 +93,7 @@ impl Services {
                 Arc::new(SelfUpdater::for_current_process(
                     paths.update_cache_dir.clone(),
                 )),
-                Arc::new(XdgLinkOpener),
+                links,
             )),
             backgrounds: Arc::new(PreviewBackgrounds::new(
                 Arc::new(SteamScreenshotFinder::from_env()),
@@ -100,7 +110,10 @@ pub fn current_version() -> Version {
 
 /// Abre de novo o editor (já atualizado) num processo destacado, depois que
 /// este fechar. Usado após instalar uma atualização.
+#[cfg(unix)]
 pub fn relaunch_editor() -> Result<(), String> {
+    use std::os::unix::process::CommandExt;
+
     Command::new("sh")
         .args(["-c", "sleep 1; exec \"$0\""])
         .arg(AppPaths::editor_binary())
@@ -108,6 +121,19 @@ pub fn relaunch_editor() -> Result<(), String> {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .process_group(0)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// No Windows a atualização é entregue ao instalador (`Handoff`), que fecha
+/// o editor; isto só serve de reserva e abre o editor de novo na hora.
+#[cfg(windows)]
+pub fn relaunch_editor() -> Result<(), String> {
+    Command::new(AppPaths::editor_binary())
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .spawn()
         .map(|_| ())
         .map_err(|e| e.to_string())

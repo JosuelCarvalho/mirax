@@ -164,7 +164,14 @@ fn visuals() -> egui::Visuals {
 /// Usa uma fonte sem serifa do sistema, se houver (só leitura; nada é
 /// embutido). Sem ela, cai nas fontes padrão do egui.
 fn install_fonts(ctx: &egui::Context) {
-    // (regular, seminegrito) — em ordem de preferência.
+    // (regular, seminegrito) — em ordem de preferência. No Windows, a
+    // Segoe UI (fonte do sistema) e o fallback do egui para o resto.
+    #[cfg(windows)]
+    const CANDIDATES: [(&str, &str); 1] = [(
+        r"C:\Windows\Fonts\segoeui.ttf",
+        r"C:\Windows\Fonts\seguisb.ttf",
+    )];
+    #[cfg(not(windows))]
     const CANDIDATES: [(&str, &str); 5] = [
         (
             "/usr/share/fonts/opentype/inter/Inter-Regular.otf",

@@ -1,6 +1,22 @@
 //! `mirax`: editor gráfico da mira + linha de comando para atalhos.
 //!
 //! Sem argumentos abre a interface; com um subcomando executa a ação e sai.
+//!
+//! ## Windows: GUI e CLI no mesmo `.exe`
+//!
+//! O binário usa o subsistema "windows" para não abrir uma janela de
+//! console ao iniciar o editor (pelo menu Iniciar ou pela bandeja). Com
+//! argumentos (`mirax toggle`, `mirax --version`…), ele se liga ao console
+//! de quem o chamou (`AttachConsole(ATTACH_PARENT_PROCESS)`) para imprimir
+//! as respostas. Limitação conhecida de programas GUI: o `cmd.exe` não
+//! espera o término (o prompt volta antes da saída e `%ERRORLEVEL%` não é
+//! atualizado); no PowerShell, `mirax toggle | Out-Host` ou
+//! `Start-Process -Wait` esperam. Para o dia a dia há os atalhos globais do
+//! overlay (Win+F9 / Win+Shift+F9), então não vale um segundo executável só
+//! para a linha de comando.
+
+// Sem janela de console no Windows (ver acima).
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod composition;
 mod gui;
@@ -9,10 +25,12 @@ use std::process::ExitCode;
 
 use mirax_application::{AppError, Visibility};
 use mirax_domain::AppState;
+#[cfg(target_os = "linux")]
 use mirax_infrastructure::session_env::{self, WaylandEnv};
 
 use composition::Services;
 
+#[cfg(not(windows))]
 const HELP: &str = "\
 Mirax — mira sobreposta para jogos (Wayland/COSMIC)
 
@@ -36,6 +54,43 @@ DICA:
     Atalhos personalizados) executando `mirax toggle` para mostrar ou
     esconder a mira durante o jogo.
 ";
+
+#[cfg(windows)]
+const HELP: &str = "\
+Mirax — mira sobreposta para jogos (Windows)
+
+USO:
+    mirax                 Abre o editor (e inicia o overlay, se necessário)
+    mirax <COMANDO>
+
+COMANDOS:
+    toggle                   Mostra/esconde a mira
+    show                     Mostra a mira
+    hide                     Esconde a mira
+    start                    Inicia o overlay
+    stop                     Encerra o overlay
+    code                     Imprime o código de partilha da mira atual
+    import <CÓDIGO>          Aplica uma mira a partir de um código de partilha
+    -h, --help               Mostra esta ajuda
+    -V, --version            Mostra a versão
+
+ATALHOS (com o overlay em execução):
+    Win+F9                   Mostra/esconde a mira
+    Win+Shift+F9             Abre o editor
+    Se outro programa já usar essas teclas: Ctrl+Alt+F9 e Ctrl+Alt+Shift+F9.
+";
+
+/// Liga a saída ao console de quem chamou (`cmd`, PowerShell), se houver.
+/// Sem console (ex.: atalho do menu Iniciar) não faz nada.
+#[cfg(windows)]
+fn attach_parent_console() {
+    use windows_sys::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
+    // SAFETY: chamada simples; falha (sem console pai) é ignorada.
+    if unsafe { AttachConsole(ATTACH_PARENT_PROCESS) } != 0 {
+        // O prompt já foi redesenhado: começa numa linha nova.
+        println!();
+    }
+}
 
 /// Comando de linha interpretado a partir dos argumentos.
 #[derive(Debug, PartialEq, Eq)]
@@ -85,9 +140,14 @@ fn main() -> ExitCode {
     // Primeira coisa do processo, ainda com uma única thread (set_var é
     // seguro aqui): pelo menu do COSMIC o app pode iniciar sem WAYLAND_DISPLAY.
     // O valor recuperado é herdado pelo overlay que o editor iniciar.
+    #[cfg(target_os = "linux")]
     let wayland = session_env::ensure_wayland_display();
 
     let args: Vec<String> = std::env::args().skip(1).collect();
+    #[cfg(windows)]
+    if !args.is_empty() {
+        attach_parent_console();
+    }
     let command = match parse_args(&args) {
         Ok(c) => c,
         Err(msg) => return fail(&msg),
@@ -102,7 +162,10 @@ fn main() -> ExitCode {
             println!("mirax {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
+        #[cfg(target_os = "linux")]
         Command::Gui => run_gui(Services::from_env(), &wayland),
+        #[cfg(not(target_os = "linux"))]
+        Command::Gui => run_gui(Services::from_env()),
         other => match run_cli(&Services::from_env(), other) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => fail(&e.to_string()),
@@ -149,7 +212,7 @@ fn run_cli(services: &Services, command: Command) -> Result<(), AppError> {
     Ok(())
 }
 
-fn run_gui(services: Services, wayland: &WaylandEnv) -> ExitCode {
+fn run_gui(services: Services, #[cfg(target_os = "linux")] wayland: &WaylandEnv) -> ExitCode {
     // O editor só faz sentido com o overlay ativo: as mudanças aparecem ao vivo.
     let startup_error = services
         .overlay
@@ -162,14 +225,37 @@ fn run_gui(services: Services, wayland: &WaylandEnv) -> ExitCode {
 
     match gui::run(services, startup_error) {
         Ok(()) => ExitCode::SUCCESS,
+        #[cfg(target_os = "linux")]
         Err(e) if *wayland == WaylandEnv::NotFound => fail(&format!(
             "falha ao abrir a interface gráfica: nenhuma sessão Wayland foi \
              encontrada (WAYLAND_DISPLAY não definido e nenhum socket \
              wayland-N em $XDG_RUNTIME_DIR). Abra o Mirax de dentro de uma \
              sessão gráfica Wayland. Detalhes: {e}"
         )),
-        Err(e) => fail(&format!("falha ao abrir a interface gráfica: {e}")),
+        Err(e) => {
+            let msg = format!("falha ao abrir a interface gráfica: {e}");
+            // Sem console no Windows: o erro também aparece numa caixa de diálogo.
+            #[cfg(windows)]
+            error_dialog(&format!("Não foi possível abrir o Mirax.\n\n{e}"));
+            fail(&msg)
+        }
     }
+}
+
+#[cfg(windows)]
+fn error_dialog(text: &str) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
+    let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
+    let (text, title) = (wide(text), wide("Mirax"));
+    // SAFETY: strings UTF-16 terminadas em zero; sem janela dona.
+    unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            text.as_ptr(),
+            title.as_ptr(),
+            MB_OK | MB_ICONERROR,
+        )
+    };
 }
 
 fn fail(msg: &str) -> ExitCode {
