@@ -55,6 +55,10 @@ windows-sys = { version = "0.59", features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
+# Editor: liga o backend Direct3D 12 do wgpu. O eframe 0.29 puxa o wgpu com
+# `default-features = false` (no Windows, só Vulkan e OpenGL). Mesma versão
+# do wgpu do eframe — atualizar junto com ele.
+wgpu = { version = "22.1", default-features = false, features = ["dx12"] }
 # Ícone e informações de versão embutidos nos .exe (build.rs).
 winresource = { version = "0.1", default-features = false }
 

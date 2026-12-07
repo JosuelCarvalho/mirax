@@ -25,6 +25,17 @@ e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 - O núcleo da bandeja (menu, ícone, atualizações) passa a ser o mesmo nas
   duas plataformas; no Linux nada muda para o usuário.
 
+### Corrigido
+
+- Windows: o Mirax não abria num Windows limpo ("VCRUNTIME140.dll não foi
+  encontrado"). Os `.exe` agora levam o runtime do Visual C++ embutido e não
+  dependem mais do Visual C++ Redistributable.
+- Windows: o editor não abria em máquinas sem aceleração 3D (VMs sem GPU),
+  com o erro "egui_glow requires opengl 2.0+". O suporte a Direct3D 12 não
+  estava incluído no editor; agora está, e sem GPU ele usa o WARP
+  (renderizador em software do Windows). Se ainda assim não abrir, a
+  mensagem mostra o motivo da falha do Direct3D e do OpenGL.
+
 ## [0.1.2] - 2026-12-06
 
 > A tag v0.1.1 não gerou release (falha no pipeline); estas mudanças saem na 0.1.2.

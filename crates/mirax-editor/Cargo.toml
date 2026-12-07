@@ -22,6 +22,10 @@ windows-sys.workspace = true
 # software — quando não há GPU, como em muitas VMs); o glow (OpenGL) fica
 # como reserva. Ver `gui::run`.
 eframe = { workspace = true, features = ["wgpu"] }
+# O eframe não liga o backend Direct3D 12 do wgpu (só Vulkan e OpenGL): sem
+# esta linha, numa máquina sem GPU nenhum adaptador é encontrado. Nada do
+# crate é usado diretamente; serve só para unificar a feature `dx12`.
+wgpu.workspace = true
 
 [target.'cfg(windows)'.build-dependencies]
 winresource.workspace = true
