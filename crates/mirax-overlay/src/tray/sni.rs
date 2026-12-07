@@ -66,7 +66,12 @@ pub fn spawn(
     tray.render_icons();
     let check_updates = tray.core.check_updates();
 
-    let handle = tray.spawn().map_err(|e| TrayError(e.to_string()))?;
+    // Iniciado junto com a sessão, o overlay pode chegar antes do painel
+    // (StatusNotifierWatcher): o ícone é registrado quando ele aparecer.
+    let handle = tray
+        .assume_sni_available(true)
+        .spawn()
+        .map_err(|e| TrayError(e.to_string()))?;
     let dispatcher: Arc<dyn Dispatch> = Arc::new(SniDispatch(handle.clone()));
     let own = dispatcher.clone();
     handle.update(move |t| t.core.set_dispatcher(own));
