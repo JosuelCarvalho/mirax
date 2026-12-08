@@ -4,8 +4,9 @@ name: Windows
 #   dist/mirax-<versão>-x86_64-windows.zip        (portátil)
 #   dist/mirax-<versão>-x86_64-windows-setup.exe  (Inno Setup, por usuário)
 #   dist/SHA256SUMS                               (dos dois acima)
-# publicados como artefato "mirax-windows" do workflow (ainda não entram nas
-# releases — ver o TODO em release.yml).
+# publicados como artefato "mirax-windows" do workflow. Nas releases quem
+# compila e publica é o job "windows" de release.yml, que repete estes passos
+# (mudou aqui, mude lá).
 
 on:
   push:

@@ -142,9 +142,10 @@ Ou só compile: `cargo build --release` (binários em `target/release/mirax` e
 
 ## Windows (em teste)
 
-A versão para Windows 10/11 (x86_64) está em fase de testes: os pacotes saem
-do workflow [Windows](.github/workflows/windows.yml) (artefato
-`mirax-windows`) e ainda não fazem parte das releases.
+A versão para Windows 10/11 (x86_64) está em fase de testes. Os pacotes saem
+nas [Releases](https://github.com/JosuelCarvalho/mirax/releases/latest),
+junto com os do Linux (e, a cada commit, no artefato `mirax-windows` do
+workflow [Windows](.github/workflows/windows.yml)).
 
 ### Instalação
 

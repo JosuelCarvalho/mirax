@@ -1,18 +1,19 @@
 name: Release
 
 # Publica uma GitHub Release com:
-#   mirax-<versão>-x86_64-linux.tar.gz   (scripts/package.sh)
-#   mirax_<versão>-1_amd64.deb           (cargo deb -p mirax-editor)
-#   SHA256SUMS
+#   mirax-<versão>-x86_64-linux.tar.gz        (scripts/package.sh)
+#   mirax_<versão>-1_amd64.deb                (cargo deb -p mirax-editor)
+#   mirax-<versão>-x86_64-windows.zip         (packaging/windows/package.ps1)
+#   mirax-<versão>-x86_64-windows-setup.exe   (packaging/windows/package.ps1)
+#   SHA256SUMS                                (UM só, com os quatro acima)
 # Esses nomes são um contrato com o atualizador do app
-# (crates/mirax-infrastructure/src/update/assets.rs): não renomeie.
+# (crates/mirax-infrastructure/src/update/assets.rs): não renomeie. O
+# atualizador do Windows confere o setup.exe contra esse mesmo SHA256SUMS —
+# por isso o publish junta as listas do Linux e do Windows num arquivo só.
 #
-# TODO(windows): depois dos testes numa VM Windows, publicar também
-#   mirax-<versão>-x86_64-windows.zip e mirax-<versão>-x86_64-windows-setup.exe
-# (gerados por .github/workflows/windows.yml / packaging/windows/package.ps1)
-# e incluí-los no MESMO SHA256SUMS da release — o atualizador do Windows
-# confere o setup.exe contra esse arquivo.
-# Não defina RUSTFLAGS nesse job: anularia o +crt-static de .cargo/config.toml.
+# Os jobs "build" (Linux) e "windows" rodam em paralelo; o "publish" só sai
+# se os dois passarem. O job do Windows repete os passos de windows.yml.
+# Não defina RUSTFLAGS nele: anularia o +crt-static de .cargo/config.toml.
 #
 # A compilação roda num contêiner ubuntu:22.04 (glibc 2.35), e não direto no
 # ubuntu-latest: os binários ficam presos à glibc de onde foram ligados, e o
@@ -148,24 +149,166 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  windows:
+    name: Compilar e testar (Windows)
+    runs-on: windows-latest
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Versões das ferramentas
+        run: |
+          rustc -vV
+          cargo -V
+
+      - uses: Swatinem/rust-cache@v2
+
+      # Mesma leitura do [workspace.package] que o package.ps1 faz.
+      - name: Versão da tag = versão do Cargo.toml
+        run: |
+          $cargo = Get-Content Cargo.toml -Raw
+          $section = [regex]::Match($cargo, '(?ms)^\[workspace\.package\](.*?)(^\[|\z)').Groups[1].Value
+          $version = [regex]::Match($section, '(?m)^version\s*=\s*"([^"]+)"').Groups[1].Value
+          "Cargo.toml: $version — tag: $env:TAG"
+          if ("v$version" -ne $env:TAG) {
+            "::error::a tag $env:TAG não corresponde à versão $version do Cargo.toml"
+            exit 1
+          }
+          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Formatação
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Testes
+        run: cargo test --workspace --locked
+
+      - name: Compilar (release)
+        run: cargo build --release --locked
+
+      # O build.rs embute ícone e versão (winresource + rc.exe do Windows SDK).
+      - name: Conferir ícone e versão nos .exe
+        run: |
+          foreach ($exe in 'mirax.exe', 'mirax-overlay.exe') {
+            $info = (Get-Item "target/release/$exe").VersionInfo
+            "{0}: {1} {2} — {3}" -f $exe, $info.ProductName, $info.FileVersion, $info.FileDescription
+            if ($info.ProductName -ne 'Mirax') { throw "$exe sem informações de versão" }
+          }
+
+      # Os .exe ligam o CRT estaticamente (.cargo/config.toml): não podem
+      # depender do Visual C++ Redistributable, que não vem no Windows.
+      - name: Conferir que os .exe não dependem do VC++ Redistributable
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $dumpbin = & $vswhere -latest -products * -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
+          if (-not $dumpbin) { throw 'dumpbin.exe não encontrado' }
+          foreach ($exe in 'mirax.exe', 'mirax-overlay.exe') {
+            $deps = & $dumpbin /nologo /dependents "target/release/$exe"
+            if ($LASTEXITCODE -ne 0) { throw "dumpbin falhou em $exe" }
+            $deps
+            $bad = $deps | Select-String -Pattern '^\s*(vcruntime\d*|msvcp\d*|ucrtbase|api-ms-win-crt-[\w-]+)\.dll\s*$'
+            if ($bad) { throw "$exe depende do CRT dinâmico: $($bad.Line.Trim() -join ', ')" }
+          }
+
+      # O ISCC costuma vir na imagem windows-latest; se não, instala pelo choco.
+      - name: Inno Setup
+        run: |
+          $iscc = Get-Command iscc.exe -ErrorAction SilentlyContinue
+          if (-not $iscc -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Pacotes (.zip, setup.exe, SHA256SUMS)
+        run: ./packaging/windows/package.ps1 -SkipBuild
+
+      - name: Conferir pacotes
+        run: |
+          Get-ChildItem dist | Format-Table Name, Length
+          foreach ($f in "mirax-$env:VERSION-x86_64-windows.zip", "mirax-$env:VERSION-x86_64-windows-setup.exe") {
+            if (-not (Test-Path "dist/$f")) { throw "não encontrado: dist/$f" }
+          }
+          Get-Content dist/SHA256SUMS | ForEach-Object {
+            $hash, $name = $_ -split '  ', 2
+            $actual = (Get-FileHash -Algorithm SHA256 "dist/$name").Hash.ToLowerInvariant()
+            if ($actual -ne $hash) { throw "SHA-256 não confere: $name" }
+            "OK  $name"
+          }
+          $zip = Get-ChildItem dist/mirax-*-x86_64-windows.zip
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $entries = [IO.Compression.ZipFile]::OpenRead($zip.FullName).Entries.FullName
+          $entries
+          foreach ($f in 'mirax.exe', 'mirax-overlay.exe', 'LICENSE.txt', 'README.md') {
+            if (-not ($entries | Where-Object { $_ -like "*/$f" -or $_ -like "*\$f" })) { throw "o .zip não contém $f" }
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-windows
+          path: |
+            dist/mirax-*-x86_64-windows.zip
+            dist/mirax-*-x86_64-windows-setup.exe
+            dist/SHA256SUMS
+          if-no-files-found: error
+
   publish:
     name: Publicar a release
-    needs: build
+    needs: [build, windows]
     runs-on: ubuntu-latest
     env:
       TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
       VERSION: ${{ needs.build.outputs.version }}
     steps:
+      # Cada artefato em sua pasta: os dois trazem um SHA256SUMS.
       - uses: actions/download-artifact@v4
         with:
           name: dist
-          path: dist
+          path: dist-linux
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-windows
+          path: dist-windows
 
       - name: Conferir artefatos baixados
         run: |
+          for d in dist-linux dist-windows; do
+            (cd "$d" && ls -l && sha256sum -c SHA256SUMS)
+          done
+
+      # Um SHA256SUMS só para a release inteira (o atualizador baixa um
+      # arquivo com esse nome e procura nele o pacote da sua plataforma).
+      - name: Juntar os pacotes e o SHA256SUMS
+        run: |
+          mkdir dist
+          cp dist-linux/mirax-"$VERSION"-x86_64-linux.tar.gz \
+             dist-linux/mirax_"$VERSION"-1_amd64.deb \
+             dist-windows/mirax-"$VERSION"-x86_64-windows.zip \
+             dist-windows/mirax-"$VERSION"-x86_64-windows-setup.exe \
+             dist/
+          cat dist-linux/SHA256SUMS dist-windows/SHA256SUMS | tr -d '\r' | sed '/^$/d' | LC_ALL=C sort -u -k2 > dist/SHA256SUMS
           cd dist
+          cat SHA256SUMS
+          # Um nome com dois hashes diferentes some no `sort -u -k2`: confira
+          # que cada arquivo publicado tem exatamente uma linha.
+          [ "$(wc -l < SHA256SUMS)" -eq 4 ] || { echo "::error::SHA256SUMS deveria ter 4 linhas"; exit 1; }
+          for f in mirax-"$VERSION"-x86_64-linux.tar.gz mirax_"$VERSION"-1_amd64.deb \
+                   mirax-"$VERSION"-x86_64-windows.zip mirax-"$VERSION"-x86_64-windows-setup.exe; do
+            [ "$(awk -v f="$f" '$2 == f' SHA256SUMS | wc -l)" -eq 1 ] || { echo "::error::$f fora do SHA256SUMS"; exit 1; }
+          done
           ls -l
-          sha256sum -c SHA256SUMS
+          sha256sum -c --strict SHA256SUMS
 
       # Sem checkout: o gh fala com a API via --repo (inclusive --verify-tag).
       - name: Publicar a release
@@ -191,6 +334,15 @@ jobs:
 
           Requer um compositor Wayland com \`wlr-layer-shell\` (COSMIC, KDE Plasma, Sway, Hyprland…). GNOME não é suportado.
           Binários para x86_64 com glibc ≥ 2.35 (Ubuntu 22.04+, Debian 12+, Pop!_OS 22.04+, Mint 21+…).
+
+          ### Windows 10/11 (x86_64)
+
+          **Instalador (recomendado):** rode \`mirax-${VERSION}-x86_64-windows-setup.exe\`. Instala só para o seu usuário, sem administrador, e o Mirax passa a se atualizar sozinho.
+
+          **Portátil:** extraia \`mirax-${VERSION}-x86_64-windows.zip\` em qualquer pasta e abra \`mirax.exe\` (essa cópia não se atualiza sozinha).
+
+          Confira com o \`SHA256SUMS\` (PowerShell: \`Get-FileHash .\\mirax-${VERSION}-x86_64-windows-setup.exe\`). Os executáveis ainda não são assinados: se o SmartScreen avisar, use "Mais informações › Executar assim mesmo".
+
           Detalhes no [CHANGELOG](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/CHANGELOG.md).
           NOTES
           gh release create "$TAG" \
@@ -201,4 +353,6 @@ jobs:
             --verify-tag \
             dist/mirax-"$VERSION"-x86_64-linux.tar.gz \
             dist/mirax_"$VERSION"-1_amd64.deb \
+            dist/mirax-"$VERSION"-x86_64-windows.zip \
+            dist/mirax-"$VERSION"-x86_64-windows-setup.exe \
             dist/SHA256SUMS

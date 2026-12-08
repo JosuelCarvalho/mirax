@@ -17,6 +17,9 @@ e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
   instalador.
 - Instalador por usuário (Inno Setup, sem administrador) e versão portátil
   `.zip`. Instalado pelo instalador, o Mirax se atualiza sozinho.
+- As releases passam a trazer também os pacotes do Windows
+  (`mirax-<versão>-x86_64-windows-setup.exe` e `.zip`), num `SHA256SUMS`
+  único para todas as plataformas.
 - Editor no Windows com Direct3D (funciona também em VMs sem GPU), sem
   janela de console; a CLI (`mirax toggle`…) usa o console de quem chamou.
 
