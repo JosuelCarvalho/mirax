@@ -4,7 +4,7 @@ Todas as mudanças relevantes do Mirax são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
-## [Não lançado]
+## [0.1.3] - 2026-12-08
 
 ### Adicionado
 
@@ -113,5 +113,6 @@ Primeira versão pública.
   comercial e venda não são permitidos. As dependências de terceiros mantêm
   as próprias licenças.
 
+[0.1.3]: https://github.com/JosuelCarvalho/mirax/releases/tag/v0.1.3
 [0.1.2]: https://github.com/JosuelCarvalho/mirax/releases/tag/v0.1.2
 [0.1.0]: https://github.com/JosuelCarvalho/mirax/releases/tag/v0.1.0
