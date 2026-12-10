@@ -3,6 +3,7 @@
 //! desfazer ficam a cargo de `app.rs`, que compara o antes e o depois.
 
 pub mod color;
+pub mod cs2_pros;
 pub mod overlay;
 pub mod position;
 pub mod presets;

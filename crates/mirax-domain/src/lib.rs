@@ -5,6 +5,7 @@
 
 pub mod color;
 pub mod crosshair;
+pub mod cs2_pros;
 pub mod geometry;
 pub mod preset;
 pub mod release;
@@ -15,6 +16,7 @@ pub mod version;
 
 pub use color::Rgb;
 pub use crosshair::{limits, Arms, Crosshair, Offset, Outline};
+pub use cs2_pros::{cs2_pros, Cs2ProCrosshair};
 pub use geometry::Geometry;
 pub use preset::{builtin_presets, Preset};
 pub use release::{ReleaseAsset, ReleaseInfo};

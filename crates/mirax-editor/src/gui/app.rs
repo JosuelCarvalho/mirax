@@ -11,8 +11,8 @@ use super::{
     overlay_status::OverlayStatus,
     preview::PreviewPanel,
     sections::{
-        color::ColorSection, overlay, position, presets::PresetsSection, shape,
-        share::ShareSection, updates::UpdatesSection,
+        color::ColorSection, cs2_pros::Cs2ProsSection, overlay, position, presets::PresetsSection,
+        shape, share::ShareSection, updates::UpdatesSection,
     },
     sidebar::{sidebar, Section},
     theme,
@@ -53,6 +53,7 @@ pub struct EditorApp {
     thumbnails: Thumbnails,
     color: ColorSection,
     presets: PresetsSection,
+    cs2_pros: Cs2ProsSection,
     share: ShareSection,
     updates: UpdatesSection,
     toasts: Toasts,
@@ -99,6 +100,7 @@ impl EditorApp {
             thumbnails: Thumbnails::new(services.renderer.clone()),
             color: ColorSection::default(),
             presets: PresetsSection::new(&services.presets, &mut toasts),
+            cs2_pros: Cs2ProsSection::default(),
             share: ShareSection::default(),
             updates: UpdatesSection::new(&services),
             toasts,
@@ -302,6 +304,9 @@ impl EditorApp {
                 &mut self.thumbnails,
                 &mut self.toasts,
             ),
+            Section::Cs2Pros => self
+                .cs2_pros
+                .ui(ui, c, &mut self.thumbnails, &mut self.toasts),
             Section::Partilhar => self.share.ui(ui, &self.services.share, c, &mut self.toasts),
             Section::Overlay => {
                 overlay::ui(
