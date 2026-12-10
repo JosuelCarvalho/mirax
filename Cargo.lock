@@ -1889,7 +1889,7 @@ dependencies = [
 
 [[package]]
 name = "mirax-application"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "mirax-domain",
  "thiserror 1.0.69",
@@ -1897,11 +1897,11 @@ dependencies = [
 
 [[package]]
 name = "mirax-domain"
-version = "0.1.3"
+version = "0.1.4"
 
 [[package]]
 name = "mirax-editor"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "eframe",
  "mirax-application",
@@ -1915,7 +1915,7 @@ dependencies = [
 
 [[package]]
 name = "mirax-infrastructure"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "base64",
  "dirs",
@@ -1934,7 +1934,7 @@ dependencies = [
 
 [[package]]
 name = "mirax-overlay"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "ksni",
  "mirax-application",

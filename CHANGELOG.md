@@ -4,6 +4,24 @@ Todas as mudanças relevantes do Mirax são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.1.4] - 2026-12-09
+
+### Adicionado
+
+- Aba **CS2 Pros** (em Biblioteca): miras de 99 jogadores profissionais de
+  CS2, agrupadas por time, com busca por nickname ou time e filtro por time.
+  Um clique aplica a mira no editor (tamanho de referência 1080p) e o botão
+  de copiar leva o código de partilha do CS2 para colar no jogo.
+
+### Corrigido
+
+- Cruz, T e ponto sem suavização saíam tortos com escala fracionária (ex.:
+  1,125) ou com medidas de paridade incompatível: braços de tamanhos e
+  distâncias diferentes de cada lado e ponto central fora do centro. As
+  medidas agora caem em pixels inteiros, com a mira sempre simétrica, no
+  overlay, na prévia e nas miniaturas. Miras que já eram simétricas não
+  mudam.
+
 ## [0.1.3] - 2026-12-08
 
 ### Adicionado
@@ -113,6 +131,8 @@ Primeira versão pública.
   comercial e venda não são permitidos. As dependências de terceiros mantêm
   as próprias licenças.
 
+[Não lançado]: https://github.com/JosuelCarvalho/mirax/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/JosuelCarvalho/mirax/releases/tag/v0.1.4
 [0.1.3]: https://github.com/JosuelCarvalho/mirax/releases/tag/v0.1.3
 [0.1.2]: https://github.com/JosuelCarvalho/mirax/releases/tag/v0.1.2
 [0.1.0]: https://github.com/JosuelCarvalho/mirax/releases/tag/v0.1.0
