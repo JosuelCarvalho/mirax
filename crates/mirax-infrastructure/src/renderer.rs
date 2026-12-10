@@ -124,8 +124,8 @@ impl TinySkiaRenderer {
         let width = geometry.stroke_width;
 
         // Camada opaca: o contorno sobreposto não "vaza" pela translucidez.
-        if c.outline.enabled {
-            let extra = 2.0 * c.outline.thickness;
+        if geometry.outline_width > 0.0 {
+            let extra = 2.0 * geometry.outline_width;
             let paint = solid_paint(c.outline.color, c.antialias);
             for (path, filled) in &paths {
                 if *filled {
@@ -252,6 +252,7 @@ fn into_image(pixmap: Pixmap) -> RenderedImage {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mirax_domain::Outline;
 
     fn alpha_at(img: &RenderedImage, x: u32, y: u32) -> u8 {
         img.rgba[((y * img.width + x) * 4 + 3) as usize]
@@ -345,6 +346,115 @@ mod tests {
         assert_eq!(r.render(&c), RenderedImage::empty(MIN_SIZE));
         // Segunda chamada usa o cache e continua sem pânico.
         assert_eq!(r.render(&c), RenderedImage::empty(MIN_SIZE));
+    }
+
+    fn pixel(img: &RenderedImage, x: u32, y: u32) -> [u8; 4] {
+        let i = ((y * img.width + x) * 4) as usize;
+        [
+            img.rgba[i],
+            img.rgba[i + 1],
+            img.rgba[i + 2],
+            img.rgba[i + 3],
+        ]
+    }
+
+    /// Confere, pixel a pixel, que a mira rasterizada é simétrica em torno
+    /// do seu centro: espelho esquerda/direita e, para a cruz completa,
+    /// também cima/baixo e a diagonal (braços horizontais = verticais).
+    fn assert_symmetric(c: &Crosshair, name: &str) {
+        let img = TinySkiaRenderer::new().render(c);
+        let n = img.width;
+        let geometry = Geometry::build(c);
+        // Centro em coordenadas de pixel ×2 (ímpar = no meio de um pixel).
+        let center2 = n as i64 + (2.0 * geometry.pixel_snap) as i64 - 1;
+        let full = c.style == CrosshairStyle::Cross;
+        // Com gap negativo os braços laterais passam do centro e a
+        // comparação com o de baixo deixa de valer.
+        let t_style = c.style == CrosshairStyle::T && c.gap >= c.thickness / 2.0;
+        let mirror = |v: u32| (center2 - v as i64) as u32;
+        for y in 0..n {
+            for x in 0..n {
+                let p = pixel(&img, x, y);
+                // Fora da imagem conta como transparente.
+                let at = |x: u32, y: u32| {
+                    if x < n && y < n {
+                        pixel(&img, x, y)
+                    } else {
+                        [0; 4]
+                    }
+                };
+                assert_eq!(
+                    p,
+                    at(mirror(x), y),
+                    "{name}: esquerda/direita em ({x}, {y})"
+                );
+                if full {
+                    assert_eq!(p, at(x, mirror(y)), "{name}: cima/baixo em ({x}, {y})");
+                    assert_eq!(p, at(y, x), "{name}: diagonal em ({x}, {y})");
+                }
+                // No T, braço de baixo = braço direito (a metade abaixo da
+                // antidiagonal é preservada pela transposição).
+                if t_style && i64::from(x + y) >= center2 {
+                    assert_eq!(p, at(y, x), "{name}: braço de baixo em ({x}, {y})");
+                }
+            }
+        }
+        assert!(max_alpha(&img) > 0, "{name}: nada desenhado");
+    }
+
+    #[test]
+    fn cs2_pros_and_builtins_are_pixel_symmetric() {
+        for pro in mirax_domain::cs2_pros() {
+            let c = pro.to_crosshair();
+            assert_symmetric(&c, pro.nick);
+            // Também em resoluções/zoom diferentes (miniaturas, prévia).
+            for scale in [0.5, 1.0, 1.25, 1.5, 2.0, 3.0, 3.375, 4.0] {
+                assert_symmetric(&Crosshair { scale, ..c.clone() }, pro.nick);
+            }
+        }
+        // Combinações sintéticas: paridades, gap negativo, ponto, contorno.
+        for style in [CrosshairStyle::Cross, CrosshairStyle::T] {
+            for thickness in [0.5, 1.0, 1.5, 2.0, 3.0, 4.5] {
+                for gap in [-2.0, 0.0, 0.5, 1.0, 2.5, 3.0] {
+                    for (scale, dot, outline) in [
+                        (1.0, 3.0, 1.0),
+                        (1.125, 2.0, 1.5),
+                        (1.40625, 5.0, 0.5),
+                        (2.7, 1.0, 2.0),
+                    ] {
+                        let c = Crosshair {
+                            style,
+                            thickness,
+                            gap,
+                            length: 4.0,
+                            scale,
+                            center_dot: true,
+                            dot_size: dot,
+                            outline: Outline {
+                                enabled: true,
+                                thickness: outline,
+                                color: Rgb::BLACK,
+                            },
+                            antialias: false,
+                            ..Default::default()
+                        };
+                        assert_symmetric(&c, &format!("{c:?}"));
+                    }
+                }
+            }
+        }
+        for p in mirax_domain::builtin_presets() {
+            let c = p.crosshair;
+            let rect_based = matches!(
+                c.style,
+                CrosshairStyle::Cross | CrosshairStyle::T | CrosshairStyle::Dot
+            );
+            if rect_based && !c.antialias {
+                for scale in [1.0, 1.125, 1.3, 2.0, 2.7] {
+                    assert_symmetric(&Crosshair { scale, ..c.clone() }, &p.name);
+                }
+            }
+        }
     }
 
     #[test]
