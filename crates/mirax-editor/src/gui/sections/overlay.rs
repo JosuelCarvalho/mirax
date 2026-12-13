@@ -4,7 +4,9 @@ use eframe::egui::{Align, Layout, Ui};
 use mirax_application::ControlOverlay;
 use mirax_domain::OverlayState;
 
-use crate::gui::{overlay_status::OverlayStatus, platform, theme, toast::Toasts, widgets};
+use crate::gui::{
+    icons::Icon, overlay_status::OverlayStatus, platform, theme, toast::Toasts, widgets,
+};
 
 pub use platform::TRAY_HINT;
 
@@ -21,12 +23,18 @@ pub fn ui(
         "O overlay desenha a mira por cima dos jogos. O editor só altera a configuração.",
     );
 
-    widgets::group(ui, "Execução", Some(TRAY_HINT), |card| {
+    let head = widgets::Head {
+        title: "Execução",
+        icon: Some(Icon::Pulse),
+        footnote: Some(TRAY_HINT),
+        ..Default::default()
+    };
+    widgets::group_head(ui, head, |card| {
         card.row("Status", |ui| {
             if status.running {
-                widgets::status_pill(ui, "Ativa", theme::SUCCESS, true);
+                widgets::status_pill(ui, "Ativa", theme::pal().success, true);
             } else {
-                widgets::status_pill(ui, "Parada", theme::TEXT_TERTIARY, false);
+                widgets::status_pill(ui, "Parada", theme::pal().label_3, false);
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if status.running {

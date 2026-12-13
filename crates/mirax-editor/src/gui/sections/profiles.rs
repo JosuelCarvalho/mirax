@@ -6,11 +6,16 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use eframe::egui::{self, vec2, Align, Layout, RichText, Ui};
+use eframe::egui::{self, Align, Layout, RichText, Ui};
 use mirax_application::{ActiveWindowSource, ActiveWindowSupport, ManagePresets};
 use mirax_domain::GameProfiles;
 
-use crate::gui::{theme, toast::Toasts, widgets};
+use crate::gui::{
+    icons::Icon,
+    theme,
+    toast::Toasts,
+    widgets::{self, Head},
+};
 
 /// Quanto tempo esperamos o usuário trocar para o jogo ao capturar.
 const CAPTURE_WINDOW: Duration = Duration::from_secs(8);
@@ -79,31 +84,32 @@ impl ProfilesSection {
 
         if let ActiveWindowSupport::Unavailable(reason) = &support {
             widgets::group(ui, "Indisponível neste sistema", None, |card| {
+                card.notice(Icon::Alert, theme::pal().warning, reason);
                 card.full(|ui| {
-                    ui.label(RichText::new(reason).color(theme::WARNING));
                     widgets::helper(
                         ui,
-                        "As regras abaixo ficam salvas, mas só passam a valer num \
-                         sistema que informe a janela em foco.",
+                        "As regras ficam salvas, mas só valem num sistema que informe \
+                         a janela em foco.",
                     );
                 });
             });
         }
 
-        widgets::group(
-            ui,
-            "Recurso",
-            Some(
-                "O overlay faz a troca, sem alterar a mira salva: ao sair do jogo (ou \
-                 sem regra que combine) volta a mira atual do editor. A prévia do \
-                 editor continua mostrando a mira atual. Trocar de preset (atalho, \
-                 bandeja ou editor) muda a mira atual, mas durante o jogo a tela \
-                 segue mostrando a mira do perfil até você sair dele.",
+        let head = Head {
+            title: "Recurso",
+            icon: Some(Icon::Game),
+            help: Some(
+                "O overlay troca a mira sem mexer na mira salva: ao sair do jogo, ou \
+                 sem regra que combine, volta a mira atual do editor. A prévia do \
+                 editor continua mostrando a mira atual. Trocar de preset durante o \
+                 jogo muda a mira atual, mas a tela segue com a do perfil até você \
+                 sair dele.",
             ),
-            |card| {
-                card.toggle("Trocar a mira pelo jogo", &mut profiles.enabled);
-            },
-        );
+            footnote: None,
+        };
+        widgets::group_head(ui, head, |card| {
+            card.toggle("Trocar a mira pelo jogo", &mut profiles.enabled);
+        });
 
         self.new_rule_card(ui, profiles, available, toasts);
         self.rules_card(ui, profiles);
@@ -122,63 +128,61 @@ impl ProfilesSection {
             ui,
             "Nova regra",
             Some(
-                "Use o nome do processo (Windows, ex.: cs2.exe) ou o app_id da janela \
+                "Use o nome do programa (Windows, ex.: cs2.exe) ou o app_id da janela \
                  (Linux, ex.: steam_app_730). Maiúsculas não importam e * vale por \
                  qualquer trecho (steam_app_*).",
             ),
             |card| {
                 card.full(|ui| {
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.pattern)
-                            .hint_text("Processo ou app_id")
-                            .desired_width(f32::INFINITY)
-                            .margin(vec2(8.0, 6.0)),
+                    widgets::text_field(
+                        ui,
+                        &mut self.pattern,
+                        widgets::Field {
+                            hint: "Programa ou app_id",
+                            mono: true,
+                            ..Default::default()
+                        },
                     );
-                    ui.horizontal(|ui| {
-                        let capturing = self.capture_until.is_some();
-                        let label = if capturing {
-                            "Aguardando… troque para o jogo"
-                        } else {
-                            "Capturar a janela em foco"
-                        };
+                    let capturing = self.capture_until.is_some();
+                    let label = if capturing {
+                        "Aguardando… troque para o jogo"
+                    } else {
+                        "Capturar a janela em foco"
+                    };
+                    if ui
+                        .add_enabled(available && !capturing, widgets::button(label))
+                        .on_hover_text(
+                            "Clique e, em até 8 segundos, passe para a janela do jogo \
+                             (Alt+Tab): o programa dela é preenchido aqui.",
+                        )
+                        .clicked()
+                    {
+                        self.capture_until = Some(Instant::now() + CAPTURE_WINDOW);
+                    }
+                });
+                card.row("Preset", |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let can_add = !self.pattern.trim().is_empty() && !self.preset.is_empty();
                         if ui
-                            .add_enabled(available && !capturing, widgets::button(label))
-                            .on_hover_text(
-                                "Clique e, em até 8 segundos, passe para a janela do jogo \
-                                 (Alt+Tab): o programa dela é preenchido aqui.",
-                            )
+                            .add_enabled(can_add, widgets::primary_button("Adicionar"))
                             .clicked()
                         {
-                            self.capture_until = Some(Instant::now() + CAPTURE_WINDOW);
-                        }
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new("Preset").color(theme::TEXT));
-                        egui::ComboBox::from_id_salt("perfis-preset")
-                            .selected_text(&self.preset)
-                            .width(ui.available_width() - 100.0)
-                            .height(320.0)
-                            .show_ui(ui, |ui| {
-                                for name in &self.preset_names {
-                                    ui.selectable_value(&mut self.preset, name.clone(), name);
+                            match profiles.add_rule(&self.pattern, &self.preset) {
+                                Ok(()) => {
+                                    toasts
+                                        .ok(format!("Regra para “{}” salva.", self.pattern.trim()));
+                                    self.pattern.clear();
                                 }
-                            });
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            let can_add =
-                                !self.pattern.trim().is_empty() && !self.preset.is_empty();
-                            if ui
-                                .add_enabled(can_add, widgets::primary_button("Adicionar"))
-                                .clicked()
-                            {
-                                match profiles.add_rule(&self.pattern, &self.preset) {
-                                    Ok(()) => {
-                                        toasts.ok(format!(
-                                            "Regra para “{}” salva.",
-                                            self.pattern.trim()
-                                        ));
-                                        self.pattern.clear();
-                                    }
-                                    Err(e) => toasts.error(e),
+                                Err(e) => toasts.error(e),
+                            }
+                        }
+                        let width = ui.available_width().clamp(120.0, 260.0);
+                        let current = self.preset.clone();
+                        widgets::select(ui, "perfis-preset", width, &current, |ui| {
+                            for name in &self.preset_names {
+                                if widgets::menu_item(ui, *name == self.preset, name).clicked() {
+                                    self.preset = name.clone();
+                                    widgets::close_menu(ui);
                                 }
                             }
                         });
@@ -223,26 +227,22 @@ impl ProfilesSection {
                 }
                 for (i, rule) in profiles.rules.iter().enumerate() {
                     card.full(|ui| {
-                        ui.horizontal(|ui| {
-                            ui.vertical(|ui| {
-                                ui.label(
-                                    RichText::new(&rule.pattern).monospace().color(theme::TEXT),
-                                );
+                        widgets::inline_row(ui, Layout::right_to_left(Align::Center), |ui| {
+                            if ui.add(widgets::button("Remover")).clicked() {
+                                remove = Some(i);
+                            }
+                            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                                widgets::keycap(ui, &rule.pattern);
                                 let missing = !self.preset_names.contains(&rule.preset);
                                 let (text, color) = if missing {
                                     (
                                         format!("{} (preset não encontrado)", rule.preset),
-                                        theme::WARNING,
+                                        theme::pal().warning,
                                     )
                                 } else {
-                                    (rule.preset.clone(), theme::TEXT_SECONDARY)
+                                    (rule.preset.clone(), theme::pal().label_2)
                                 };
-                                ui.label(RichText::new(text).size(theme::SIZE_SMALL).color(color));
-                            });
-                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                if ui.add(widgets::button("Remover")).clicked() {
-                                    remove = Some(i);
-                                }
+                                ui.label(RichText::new(text).color(color));
                             });
                         });
                     });

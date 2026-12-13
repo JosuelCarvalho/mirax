@@ -31,7 +31,7 @@ pub trait PresetRepository: Send + Sync {
     fn delete(&self, name: &str) -> Result<(), PortError>;
 }
 
-/// Converte uma mira em texto curto para partilhar, e vice-versa.
+/// Converte uma mira em texto curto para compartilhar, e vice-versa.
 pub trait ShareCodec: Send + Sync {
     fn encode(&self, crosshair: &Crosshair) -> String;
     fn decode(&self, code: &str) -> Result<Crosshair, PortError>;
@@ -101,7 +101,38 @@ pub trait ReleaseSource: Send + Sync {
     fn latest(&self) -> Result<Option<ReleaseInfo>, PortError>;
 }
 
-/// Preferências e memória do verificador de atualizações.
+/// Aparência escolhida pelo usuário na interface.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ThemeChoice {
+    /// Acompanha o tema claro/escuro do sistema.
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl ThemeChoice {
+    /// Nome estável usado no arquivo de preferências.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::Light => "light",
+            Self::Dark => "dark",
+        }
+    }
+
+    /// Valor desconhecido volta ao padrão (acompanhar o sistema).
+    pub fn from_id(id: &str) -> Self {
+        match id {
+            "light" => Self::Light,
+            "dark" => Self::Dark,
+            _ => Self::System,
+        }
+    }
+}
+
+/// Preferências do app (arquivo `updates.json`): verificador de atualizações
+/// e aparência da interface (tema e redução de movimento).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpdatePrefs {
     /// Verificar sozinho (no máximo uma vez por dia).
@@ -111,6 +142,10 @@ pub struct UpdatePrefs {
     /// Release encontrada na última consulta (evita consultar de novo
     /// antes do intervalo e ainda assim lembrar que há novidade).
     pub latest: Option<ReleaseInfo>,
+    /// Tema da interface (padrão: o do sistema).
+    pub theme: ThemeChoice,
+    /// Desliga as animações da interface.
+    pub reduce_motion: bool,
 }
 
 impl Default for UpdatePrefs {
@@ -119,6 +154,8 @@ impl Default for UpdatePrefs {
             auto_check: true,
             last_check: None,
             latest: None,
+            theme: ThemeChoice::System,
+            reduce_motion: false,
         }
     }
 }

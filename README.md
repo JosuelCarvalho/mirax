@@ -42,9 +42,9 @@ Os dois conversam apenas por um arquivo: `~/.config/mirax/state.json`.
 - **Mira dinâmica** opcional (desligada por padrão): o gap cresce ao atirar/andar
   e volta suavemente. Veja "Mira dinâmica e privacidade" abaixo.
 - **Presets** embutidos + presets do usuário.
-- **Códigos de partilha** (`MRX1-…`, ou `MRX2-…` para miras com os estilos novos ou pulso; códigos antigos `RET1-…` continuam aceitos) para trocar miras com amigos.
+- **Códigos de compartilhamento** (`MRX1-…`, ou `MRX2-…` para miras com os estilos novos ou pulso; códigos antigos `RET1-…` continuam aceitos) para trocar miras com amigos.
 - **Importar o código de mira do CS2** (`CS…`, o mesmo que se cola no jogo; o formato
-  antigo `CSGO-…` também): cole no campo "Importar" da seção Partilhar ou use
+  antigo `CSGO-…` também): cole no campo "Importar" da seção Compartilhar ou use
   `mirax import`. Estilos dinâmicos viram cruz estática.
 - **Atalhos globais** próprios (mostrar/ocultar a mira, próximo e anterior preset), configuráveis na seção *Atalhos* do editor; na ausência deles, `mirax toggle` / `next-preset` / `prev-preset` para atrelar no compositor.
 - **Prévia ao vivo** sobre fundos de teste: **Cena** (cenário de jogo tático),
@@ -267,8 +267,8 @@ normalmente, só sem o ícone.
 | `mirax prev-preset`     | Troca a mira pelo preset anterior.                          |
 | `mirax start`           | Inicia o processo do overlay em segundo plano.              |
 | `mirax stop`            | Encerra o overlay (de forma limpa; SIGTERM só se não sair em ~1 s). |
-| `mirax code`            | Imprime o código de partilha (`MRX1-…`) da mira atual.      |
-| `mirax import <código>` | Aplica a mira de um código de partilha.                     |
+| `mirax code`            | Imprime o código de compartilhamento (`MRX1-…`) da mira atual.      |
+| `mirax import <código>` | Aplica a mira de um código de compartilhamento.                     |
 | `mirax profiles`        | Lista as regras de perfis por jogo.                         |
 | `mirax -h`, `--help`    | Mostra a ajuda.                                             |
 | `mirax -V`, `--version` | Mostra a versão.                                            |
@@ -438,6 +438,14 @@ Histórico de versões: [`CHANGELOG.md`](CHANGELOG.md).
   [`assets/brand/BRAND.md`](assets/brand/BRAND.md).
 - Fundo "Cena" da prévia (`assets/scene/cena.jpg`): imagem original gerada
   por IA para o Mirax; não usa capturas nem arte de nenhum jogo.
+
+## Créditos das fontes
+
+- A interface usa a fonte **Inter** (Regular, Medium e Semibold), embutida no
+  programa. © 2016 The Inter Project Authors
+  ([github.com/rsms/inter](https://github.com/rsms/inter)), distribuída sob a
+  **SIL Open Font License 1.1**; o texto da licença está em
+  [`assets/fonts/OFL.txt`](assets/fonts/OFL.txt).
 
 ## Licença
 

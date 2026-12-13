@@ -54,41 +54,7 @@ impl PresetsSection {
         widgets::page_header(
             ui,
             "Presets",
-            "Guarde miras com um nome para trocar entre elas com um clique.",
-        );
-
-        widgets::group(
-            ui,
-            "Salvar mira atual",
-            Some("Salvar com um nome existente substitui o preset."),
-            |card| {
-                card.full(|ui| {
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let can_save = !self.new_name.trim().is_empty();
-                        let clicked = ui
-                            .add_enabled(can_save, widgets::primary_button("Salvar"))
-                            .clicked();
-                        let field = ui.add(
-                            egui::TextEdit::singleline(&mut self.new_name)
-                                .hint_text("Nome do preset")
-                                .desired_width(f32::INFINITY)
-                                .margin(vec2(8.0, 6.0)),
-                        );
-                        let enter =
-                            field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                        if (clicked || enter) && can_save {
-                            match uc.save(&self.new_name, crosshair) {
-                                Ok(saved) => {
-                                    toasts.ok(format!("Preset “{}” salvo.", saved.name));
-                                    self.new_name.clear();
-                                    self.reload(uc, toasts);
-                                }
-                                Err(e) => toasts.error(e.to_string()),
-                            }
-                        }
-                    });
-                });
-            },
+            "Guarde suas miras com um nome e troque entre elas com um clique.",
         );
 
         let mut action = None;
@@ -104,7 +70,7 @@ impl PresetsSection {
                 card.full(|ui| {
                     widgets::helper(
                         ui,
-                        "Nenhum preset salvo ainda. Ajuste a mira e salve-a acima.",
+                        "Nenhum preset salvo ainda. Ajuste a mira e salve-a no cartão abaixo.",
                     );
                 });
             }
@@ -126,6 +92,8 @@ impl PresetsSection {
                 });
             }
         });
+
+        self.save_card(ui, uc, crosshair, toasts);
 
         // Libera miniaturas de presets que não existem mais.
         let names: Vec<String> = self.presets.iter().map(|p| preset_key(&p.name)).collect();
@@ -156,6 +124,51 @@ impl PresetsSection {
         }
     }
 
+    /// Cartão "Salvar mira atual" (no fim da página). Se o nome já existe,
+    /// o botão vira "Substituir" e um aviso explica o que vai acontecer.
+    fn save_card(
+        &mut self,
+        ui: &mut Ui,
+        uc: &ManagePresets,
+        crosshair: &Crosshair,
+        toasts: &mut Toasts,
+    ) {
+        let name = self.new_name.trim().to_owned();
+        let exists = self.presets.iter().any(|p| !p.builtin && p.name == name);
+        let footnote =
+            exists.then_some("Já existe um preset com esse nome. Salvar vai substituí-lo.");
+        widgets::group(ui, "Salvar mira atual", footnote, |card| {
+            card.full(|ui| {
+                widgets::inline_row(ui, Layout::right_to_left(Align::Center), |ui| {
+                    let can_save = !name.is_empty();
+                    let label = if exists { "Substituir" } else { "Salvar" };
+                    let clicked = ui
+                        .add_enabled(can_save, widgets::primary_button(label))
+                        .clicked();
+                    let field = widgets::text_field(
+                        ui,
+                        &mut self.new_name,
+                        widgets::Field {
+                            hint: "Nome do preset",
+                            ..Default::default()
+                        },
+                    );
+                    let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    if (clicked || enter) && can_save {
+                        match uc.save(&self.new_name, crosshair) {
+                            Ok(saved) => {
+                                toasts.ok(format!("Preset “{}” salvo.", saved.name));
+                                self.new_name.clear();
+                                self.reload(uc, toasts);
+                            }
+                            Err(e) => toasts.error(e.to_string()),
+                        }
+                    }
+                });
+            });
+        });
+    }
+
     fn preset_row(
         &self,
         ui: &mut Ui,
@@ -170,10 +183,15 @@ impl PresetsSection {
         let width = ui.available_width();
         let (rect, response) = ui.allocate_exact_size(vec2(width, ROW_HEIGHT), Sense::click());
 
+        widgets::describe(&response, eframe::egui::WidgetType::Button, &preset.name);
+        widgets::focus_ring(ui, &response, rect, theme::RADIUS_CONTROL);
         // Miniatura sobre fundo escuro.
         let thumb = Rect::from_min_size(rect.min + vec2(0.0, 4.0), vec2(40.0, 40.0));
-        ui.painter()
-            .rect_filled(thumb, Rounding::same(8.0), theme::FIELD);
+        ui.painter().rect_filled(
+            thumb,
+            Rounding::same(theme::RADIUS_CONTROL),
+            theme::THUMB_BG,
+        );
         thumbs.paint(
             ui,
             &preset_key(&preset.name),
@@ -190,9 +208,9 @@ impl PresetsSection {
             &preset.name,
             FontId::proportional(theme::SIZE_BODY),
             if response.hovered() {
-                theme::ACCENT
+                theme::pal().accent_text
             } else {
-                theme::TEXT
+                theme::pal().label
             },
         );
         if in_use {
@@ -201,7 +219,7 @@ impl PresetsSection {
                 Align2::LEFT_CENTER,
                 "Em uso",
                 FontId::proportional(theme::SIZE_SMALL),
-                theme::ACCENT,
+                theme::pal().accent_text,
             );
         }
 
@@ -232,7 +250,7 @@ impl PresetsSection {
                     ui.label(
                         egui::RichText::new("Incluído")
                             .size(theme::SIZE_SMALL)
-                            .color(theme::TEXT_TERTIARY),
+                            .color(theme::pal().label_3),
                     );
                 }
             },

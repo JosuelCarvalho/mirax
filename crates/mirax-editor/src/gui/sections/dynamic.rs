@@ -11,8 +11,9 @@ use mirax_application::{ActiveWindowSource, ActiveWindowSupport, InputAvailabili
 use mirax_domain::{dynamic::limits, DynamicAnimator, DynamicCrosshair, InputActivity};
 
 use crate::gui::{
+    icons::Icon,
     theme,
-    widgets::{self, SliderSpec},
+    widgets::{self, Head, SliderSpec},
 };
 
 pub struct DynamicSection {
@@ -69,21 +70,24 @@ impl DynamicSection {
         let d = DynamicCrosshair::default();
 
         if cfg.enabled && !style_has_gap {
-            ui.label(
-                RichText::new(
-                    "O estilo atual não tem espaço central, então a mira dinâmica não \
-                     o afeta. Ela só se expande em Cruz, T, X e Chevron.",
-                )
-                .color(theme::WARNING)
-                .strong(),
+            widgets::notice(
+                ui,
+                Icon::Alert,
+                theme::pal().warning,
+                "Este estilo não tem espaço no centro, então a mira dinâmica não faz \
+                 efeito. Use Cruz, T, X ou Chevron.",
             );
-            ui.add_space(8.0);
+            ui.add_space(theme::GRID);
         }
 
-        widgets::group(ui, "Efeito", None, |card| {
+        let head = Head {
+            title: "Efeito",
+            icon: Some(Icon::Pulse),
+            ..Default::default()
+        };
+        widgets::group_head(ui, head, |card| {
             card.toggle("Ativar mira dinâmica", &mut cfg.enabled);
-            card.slider_if(
-                true,
+            card.slider(
                 "Intensidade",
                 &mut cfg.intensity,
                 SliderSpec::px(limits::INTENSITY, d.intensity),
@@ -92,37 +96,38 @@ impl DynamicSection {
             card.full(|ui| {
                 widgets::helper(
                     ui,
-                    "Qualquer outra janela, inclusive este editor, é ignorada: mexer nos \
-                     controles aqui não move a mira do jogo.",
+                    "Outras janelas, inclusive este editor, são ignoradas: mexer aqui \
+                     não move a mira do jogo.",
                 );
-                let support = self
-                    .window_support
-                    .get_or_insert_with(|| self.windows.support());
-                if cfg.only_in_game && matches!(support, ActiveWindowSupport::Unavailable(_)) {
-                    ui.label(
-                        RichText::new(
-                            "Este sistema não informa qual janela está em foco, então a \
-                             mira reage sempre.",
-                        )
-                        .color(theme::WARNING),
-                    );
-                }
             });
-            card.row("Tempo de retorno", |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.add(egui::Slider::new(&mut cfg.return_ms, limits::RETURN_MS).suffix(" ms"));
-                });
-            });
+            let support = self
+                .window_support
+                .get_or_insert_with(|| self.windows.support())
+                .clone();
+            if cfg.only_in_game && matches!(support, ActiveWindowSupport::Unavailable(_)) {
+                card.notice(
+                    Icon::Alert,
+                    theme::pal().warning,
+                    "Este sistema não informa qual janela está em foco, então a mira \
+                     reage em qualquer janela.",
+                );
+            }
+            card.slider_millis(
+                "Tempo de retorno",
+                &mut cfg.return_ms,
+                limits::RETURN_MS,
+                d.return_ms,
+            );
         });
 
         widgets::group(
             ui,
-            "Pré-visualização",
-            Some("Segure o botão e veja o efeito na prévia. Funciona sem permissão alguma."),
+            "Testar na prévia",
+            Some("Segure o botão e veja o efeito na prévia. Não precisa de permissão."),
             |card| {
                 card.row("Simular", |ui| {
-                    let fire = ui.add(widgets::button("Tiro (segure)"));
                     let walk = ui.add(widgets::button("Andar (segure)"));
+                    let fire = ui.add(widgets::button("Tiro (segure)"));
                     self.simulated = InputActivity {
                         firing: fire.is_pointer_button_down_on(),
                         moving: walk.is_pointer_button_down_on(),
@@ -135,13 +140,13 @@ impl DynamicSection {
             card.full(|ui| {
                 ui.label(
                     RichText::new(
-                        "O Mirax lê o mouse e o teclado do sistema inteiro, mas só usa isso \
-                         quando você está no jogo (com a opção acima ligada): cliques e teclas \
+                        "O Mirax lê o mouse e o teclado do sistema, mas só usa isso quando \
+                         você está no jogo (com a opção acima ligada). Cliques e as teclas \
                          W, A, S, D em outras janelas são ignorados. Com a opção desligada, \
-                         qualquer clique esquerdo conta como tiro e W, A, S, D contam como \
-                         movimento, em qualquer programa.",
+                         o clique esquerdo conta como tiro e W, A, S, D como movimento, em \
+                         qualquer programa.",
                     )
-                    .color(theme::TEXT),
+                    .color(theme::pal().label),
                 );
             });
             card.full(|ui| privacy_notice(ui, &mut self.access, probe));
@@ -154,52 +159,53 @@ fn privacy_notice(
     access: &mut Option<InputAvailability>,
     probe: fn() -> InputAvailability,
 ) {
-    let text = |s: &str| RichText::new(s.to_owned()).color(theme::TEXT);
-    ui.label(
-        RichText::new("Desligado por padrão. Só ativa se você optar.")
-            .color(theme::WARNING)
-            .strong(),
+    let text = |s: &str| RichText::new(s.to_owned()).color(theme::pal().label);
+    widgets::notice(
+        ui,
+        Icon::Info,
+        theme::pal().accent_text,
+        "Desligada por padrão. Só funciona se você ativar.",
     );
     if cfg!(windows) {
         ui.label(text(
-            "No Windows, a leitura da entrada ainda não foi implementada: a simulação \
-             acima funciona, mas o overlay não reage ao jogo.",
+            "No Windows, a leitura da entrada ainda não existe: o teste acima funciona, \
+             mas o overlay não reage ao jogo.",
         ));
         return;
     }
     ui.label(text(
-        "Para reagir ao jogo, o overlay lê o estado do botão esquerdo do mouse e das \
-         teclas W, A, S, D direto dos dispositivos de entrada (/dev/input). É uma leitura \
-         passiva: não toca o processo do jogo, não lê memória, não captura o conteúdo \
-         digitado e nada é gravado nem enviado.",
+        "Para reagir ao jogo, o overlay lê o botão esquerdo do mouse e as teclas \
+         W, A, S, D nos dispositivos de entrada (/dev/input). A leitura é passiva: \
+         não toca o processo do jogo, não lê a memória, não captura o que você digita \
+         e nada é gravado nem enviado.",
     ));
     ui.label(text(
-        "Exige que seu usuário esteja no grupo input (sem root): \
-         sudo usermod -aG input $USER e depois sair e entrar na sessão. Atenção: o \
-         grupo input permite a qualquer programa seu ler o teclado e o mouse; só \
-         conceda se concordar.",
+        "Seu usuário precisa estar no grupo input (sem root): rode \
+         sudo usermod -aG input $USER e entre na sessão de novo. Atenção: esse grupo \
+         deixa qualquer programa seu ler o teclado e o mouse. Só ative se concordar.",
     ));
-    ui.horizontal(|ui| {
+    widgets::inline_row(ui, Layout::left_to_right(Align::Center), |ui| {
         if ui.add(widgets::button("Verificar permissão")).clicked() {
             *access = Some(probe());
         }
         if let Some(status) = access {
             let (msg, color) = match status {
                 InputAvailability::Ready { devices } => (
-                    format!("OK: {devices} dispositivo(s) legíveis."),
-                    theme::SUCCESS,
+                    format!("Tudo certo: {devices} dispositivo(s) acessíveis."),
+                    theme::pal().success,
                 ),
                 InputAvailability::PermissionDenied => (
                     "Sem permissão: entre no grupo input.".to_owned(),
-                    theme::DANGER,
+                    theme::pal().danger,
                 ),
                 InputAvailability::NoDevices => (
                     "Nenhum dispositivo de entrada encontrado.".to_owned(),
-                    theme::WARNING,
+                    theme::pal().warning,
                 ),
-                InputAvailability::Unsupported => {
-                    ("Não suportado nesta plataforma.".to_owned(), theme::WARNING)
-                }
+                InputAvailability::Unsupported => (
+                    "Este sistema não é compatível.".to_owned(),
+                    theme::pal().warning,
+                ),
             };
             ui.label(RichText::new(msg).color(color));
         }

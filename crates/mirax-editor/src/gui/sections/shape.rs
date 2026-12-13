@@ -1,7 +1,7 @@
 //! Seção "Mira": estilo (grade visual), rotação e forma.
 
 use eframe::egui::{
-    self, pos2, vec2, Align2, CursorIcon, FontId, Rect, RichText, Rounding, Sense, Stroke, Ui,
+    pos2, vec2, Align2, CursorIcon, FontId, Rect, RichText, Rounding, Sense, Stroke, Ui,
 };
 use mirax_domain::{limits, Crosshair, CrosshairStyle, Param};
 
@@ -103,31 +103,33 @@ pub fn ui(ui: &mut Ui, c: &mut Crosshair, thumbs: &mut Thumbnails) {
         );
     }
 
-    widgets::group(
-        ui,
-        "Detalhes",
-        Some("Com bordas suaves desligadas, as linhas ficam nítidas e alinhadas aos pixels."),
-        |card| {
-            if c.style.uses(Param::CenterDot) {
-                card.toggle("Ponto central", &mut c.center_dot);
-                // Em "Pontos de dispersão" o tamanho já está em "Forma"
-                // (e vale também para o ponto central).
-                if !c.style.uses(Param::DotSize) {
-                    let enabled = c.center_dot;
-                    card.slider_if(
-                        enabled,
-                        "Tamanho do ponto",
-                        &mut c.dot_size,
-                        SliderSpec::px(limits::DOT_SIZE, d.dot_size),
-                    );
-                }
+    widgets::group(ui, "Detalhes", None, |card| {
+        if c.style.uses(Param::CenterDot) {
+            card.toggle("Ponto central", &mut c.center_dot);
+            // Em "Pontos de dispersão" o tamanho já está em "Forma"
+            // (e vale também para o ponto central).
+            if !c.style.uses(Param::DotSize) {
+                let enabled = c.center_dot;
+                card.slider_if(
+                    enabled,
+                    "Tamanho do ponto",
+                    &mut c.dot_size,
+                    SliderSpec::px(limits::DOT_SIZE, d.dot_size),
+                );
             }
-            if c.uses(Param::Arms) {
-                card.row("Braços", |ui| arms_chips(ui, c));
-            }
-            card.toggle("Bordas suaves", &mut c.antialias);
-        },
-    );
+        }
+        if c.uses(Param::Arms) {
+            card.row("Lados visíveis", |ui| arms_chips(ui, c));
+        }
+        card.toggle_with_help(
+            "Suavizar bordas",
+            Some(
+                "Deixa as linhas mais lisas. Desligado, ficam nítidas e alinhadas aos \
+                     pixels da tela.",
+            ),
+            &mut c.antialias,
+        );
+    });
 
     if c.style.uses(Param::Pulse) {
         pulse_group(ui, c);
@@ -140,7 +142,7 @@ fn pulse_group(ui: &mut Ui, c: &mut Crosshair) {
     widgets::group(
         ui,
         "Pulso",
-        Some("A mira expande e contrai sozinha, em ciclo, mesmo parada. Diferente da mira dinâmica, que reage ao tiro e ao andar. A prévia mostra ao vivo."),
+        Some("A mira expande e contrai sozinha, mesmo parada. A prévia mostra ao vivo."),
         |card| {
             card.toggle("Pulso", &mut c.pulse.enabled);
             let on = c.pulse.enabled;
@@ -193,30 +195,39 @@ fn style_tile(
 
     let (fill, stroke) = if selected {
         (
-            theme::mix(theme::CONTROL, theme::ACCENT, 0.12),
-            Stroke::new(2.0_f32, theme::ACCENT),
+            theme::mix(theme::pal().fill_1, theme::pal().accent, 0.12),
+            Stroke::new(2.0_f32, theme::pal().accent),
         )
     } else if response.hovered() {
         (
-            theme::CONTROL_HOVER,
-            Stroke::new(1.0_f32, theme::CONTROL_ACTIVE),
+            theme::pal().fill_2,
+            Stroke::new(1.0_f32, theme::pal().fill_3),
         )
     } else {
-        (theme::CONTROL, Stroke::NONE)
+        (theme::pal().fill_1, Stroke::NONE)
     };
-    ui.painter().rect(rect, Rounding::same(8.0), fill, stroke);
+    ui.painter()
+        .rect(rect, Rounding::same(theme::RADIUS_CONTROL), fill, stroke);
+    widgets::describe(
+        &response,
+        eframe::egui::WidgetType::SelectableLabel,
+        style.label(),
+    );
+    widgets::focus_ring(ui, &response, rect, theme::RADIUS_CONTROL);
 
     let thumb_rect = Rect::from_min_max(
         rect.min + vec2(6.0, 6.0),
         pos2(rect.right() - 6.0, rect.bottom() - 26.0),
     );
+    ui.painter()
+        .rect_filled(thumb_rect, Rounding::same(6.0), theme::THUMB_BG);
     if style == CrosshairStyle::Image {
         ui.painter().text(
             thumb_rect.center(),
             Align2::CENTER_CENTER,
             "PNG",
             FontId::new(14.0, theme::semibold()),
-            theme::TEXT_SECONDARY,
+            theme::pal().label_2,
         );
     } else {
         let sample = Thumbnails::style_sample(style, c);
@@ -228,11 +239,11 @@ fn style_tile(
         pos2(rect.center().x, rect.bottom() - 14.0),
         Align2::CENTER_CENTER,
         label,
-        FontId::proportional(12.5),
+        theme::Type::Footnote.font(),
         if selected {
-            theme::TEXT
+            theme::pal().label
         } else {
-            theme::TEXT_SECONDARY
+            theme::pal().label_2
         },
     );
     response.clicked() && !selected
@@ -258,20 +269,7 @@ fn arms_chips(ui: &mut Ui, c: &mut Crosshair) {
         (&mut c.arms.left, "Esq."),
         (&mut c.arms.right, "Dir."),
     ] {
-        let text = RichText::new(label).size(13.0).color(if *value {
-            theme::ON_ACCENT
-        } else {
-            theme::TEXT_SECONDARY
-        });
-        let button = egui::Button::new(text)
-            .fill(if *value {
-                theme::ACCENT
-            } else {
-                theme::CONTROL
-            })
-            .rounding(Rounding::same(12.0))
-            .min_size(vec2(0.0, 24.0));
-        if ui.add(button).clicked() {
+        if widgets::chip(ui, label, *value).clicked() {
             *value = !*value;
         }
     }
@@ -287,13 +285,15 @@ fn image_group(ui: &mut Ui, c: &mut Crosshair) {
         ),
         |card| {
             card.full(|ui| {
-                ui.label(RichText::new("Caminho do arquivo").color(theme::TEXT));
+                ui.label(RichText::new("Caminho do arquivo").color(theme::pal().label));
                 let mut text = c.image_path.clone().unwrap_or_default();
-                let response = ui.add(
-                    egui::TextEdit::singleline(&mut text)
-                        .hint_text(crate::gui::platform::IMAGE_PATH_HINT)
-                        .desired_width(f32::INFINITY)
-                        .margin(vec2(8.0, 6.0)),
+                let response = widgets::text_field(
+                    ui,
+                    &mut text,
+                    widgets::Field {
+                        hint: crate::gui::platform::IMAGE_PATH_HINT,
+                        ..Default::default()
+                    },
                 );
                 if response.changed() {
                     c.image_path = Some(text);
@@ -315,7 +315,7 @@ fn rotation_group(ui: &mut Ui, c: &mut Crosshair) {
         card.row("", |ui| {
             for (label, delta) in [("−45°", -45.0), ("−1°", -1.0), ("+1°", 1.0), ("+45°", 45.0)]
             {
-                if ui.small_button(label).clicked() {
+                if ui.add(widgets::button(label).compact()).clicked() {
                     c.rotation = (c.rotation + delta).rem_euclid(360.0);
                 }
             }

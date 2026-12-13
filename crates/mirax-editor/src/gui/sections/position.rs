@@ -10,25 +10,29 @@ pub fn ui(ui: &mut Ui, c: &mut Crosshair) {
     widgets::page_header(
         ui,
         "Posição e tamanho",
-        "Redimensione a mira ou desloque-a em relação ao centro da tela.",
+        "Mude o tamanho da mira ou mova-a para longe do centro da tela.",
     );
     let d = Crosshair::default();
 
     widgets::group(ui, "Tamanho", None, |card| {
         card.slider(
-            "Escala",
+            "Ampliação",
             &mut c.scale,
             SliderSpec::times(limits::SCALE, d.scale),
         );
     });
 
-    widgets::group(
+    widgets::group_with_help(
         ui,
-        "Deslocamento",
-        Some("Útil quando o jogo não usa o centro exato da tela. Valores em pixels da tela."),
+        "Mover a mira",
+        Some(
+            "Útil quando o jogo não usa o centro exato da tela. Os valores são em \
+             pixels da tela.",
+        ),
+        None,
         |card| {
-            card.slider_i32("Horizontal (X)", &mut c.offset.x, limits::OFFSET, 0);
-            card.slider_i32("Vertical (Y)", &mut c.offset.y, limits::OFFSET, 0);
+            card.slider_i32("Horizontal", &mut c.offset.x, limits::OFFSET, 0);
+            card.slider_i32("Vertical", &mut c.offset.y, limits::OFFSET, 0);
             card.row("", |ui| {
                 let centered = c.offset == Offset::default();
                 if ui

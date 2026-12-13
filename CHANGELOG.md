@@ -15,7 +15,7 @@ e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
   volta ao ritmo ocioso. Sem detecção da janela em foco a mira reage sempre, e
   o editor avisa. `state.json` antigo, sem o campo, passa a valer ligado.
 
-- **Importar o código de mira do CS2**: o campo "Importar" da seção Partilhar
+- **Importar o código de mira do CS2**: o campo "Importar" da seção Compartilhar
   (e `mirax import`) agora aceita o código do jogo (`CS…`, e o formato antigo
   `CSGO-…`), além de `MRX1-…`. A mira é convertida para 1080p como na aba CS2
   Pros; estilos dinâmicos, círculo e quadrado viram cruz estática (ou T), o
@@ -92,17 +92,45 @@ e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
   - O `state.json` ganha a chave `profiles` (desligado e sem regras por
     padrão); arquivos antigos continuam válidos.
 
+- **Tema claro e escuro.** O Mirax acompanha o tema do sistema por padrão;
+  em Overlay › Aparência dá para escolher Sistema, Claro ou Escuro. No
+  Windows a barra de título acompanha o tema.
+- **Reduzir movimento** (Overlay › Aparência): desliga as animações.
+- Fonte **Inter** embutida (licença OFL em `assets/fonts/OFL.txt`); a
+  interface não procura mais fontes no sistema.
+- Ícones próprios desenhados no lugar de emojis e símbolos.
+- Seletores de time e de cor próprios, no mesmo estilo do app.
+- Dicas "?" explicando ajustes (Suavizar bordas, Mover a mira, Importar).
+
 ### Alterado
+
 
 - No Windows, `Win+F9` não cai mais em `Ctrl+Alt+F9` quando está ocupado: o
   editor passa a avisar que o sistema recusou a combinação.
-- **Códigos de partilha**: miras com os estilos novos ou com pulso ligado
+- **Códigos de compartilhamento**: miras com os estilos novos ou com pulso ligado
   saem com o prefixo `MRX2-`; todas as outras continuam `MRX1-`, iguais às de
   antes. A importação aceita `MRX1-`, `MRX2-`, `RET1-` e os códigos do CS2 (`CS…`, `CSGO-…`). Versões antigas do
   Mirax recusam `MRX2-` com uma mensagem clara; o `state.json` antigo segue
   válido (campos novos assumem o padrão).
 
+
+- Visual redesenhado no estilo das diretrizes da Apple: cartões
+  agrupados, interruptores e controle segmentado animados, botões com
+  hover e pressão suaves, campos com anel de foco, cantos 8/12/14 e uma
+  única cor de destaque (o ciano da marca).
+- "Partilhar" virou **Compartilhar** em todo o app, na ajuda da linha de
+  comando e na documentação.
+- Textos mais simples: "Bordas suaves" virou "Suavizar bordas",
+  "Deslocamento" virou "Mover a mira", e erros de importação ficaram em
+  português claro.
+- Presets: se o nome já existe o botão vira "Substituir" (com aviso) e o
+  cartão "Salvar mira atual" vai para o fim da página.
+- "Mostrar mira" fica na barra, junto do status, com o atalho na dica.
+- As preferências do app (`updates.json`) guardam também o tema e o
+  "reduzir movimento".
+
 ### Corrigido
+
 
 - **BOM UTF-8 em arquivos de configuração**: `state.json`, `presets.json`,
   `updates.json` e o relatório de atalhos com BOM (gravado pelo PowerShell 5.1
@@ -126,6 +154,14 @@ e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
   do arquivo e como recomeçar (renomear ou apagar; ele não é alterado).
   `mirax stop` sem overlay avisa "Nenhum overlay em execução" e limpa o PID e
   o `mirax-hotkeys.json` velhos. `mirax -V x` (e `--help x`) é erro de uso.
+
+
+- Ctrl+Z voltava a não fazer nada com o foco num campo de texto sem
+  digitação.
+- "Restaurar padrão": o botão principal já abre com foco e Enter confirma.
+- Campo de cor hexadecimal inválido ganha borda vermelha.
+- Rodapé da barra lateral sobrepunha "Overlay" em janelas baixas.
+- Cartões "Salvar mira atual" e "Importar" ficavam esticados na vertical.
 
 
 ## [0.1.4] - 2026-12-09

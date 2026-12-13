@@ -2,9 +2,12 @@
 
 use std::time::{Duration, Instant};
 
-use eframe::egui::{self, vec2, Align2, Color32, FontId, RichText, Rounding, Stroke};
+use eframe::egui::{self, vec2, Align2, Color32, RichText, Rounding, Stroke};
 
-use super::theme;
+use super::{
+    icons::{self, Icon},
+    theme,
+};
 
 const LIFETIME: Duration = Duration::from_secs(4);
 const LONG_LIFETIME: Duration = Duration::from_secs(9);
@@ -83,15 +86,15 @@ impl Toasts {
                     });
 
                     let (icon, color) = match toast.kind {
-                        Kind::Success => ("✔", theme::SUCCESS),
-                        Kind::Error => ("⚠", theme::DANGER),
-                        Kind::Info => ("ℹ", theme::ACCENT),
+                        Kind::Success => (Icon::Check, theme::pal().success),
+                        Kind::Error => (Icon::Alert, theme::pal().danger),
+                        Kind::Info => (Icon::Info, theme::pal().accent_text),
                     };
                     let response = egui::Frame::none()
-                        .fill(Color32::from_rgb(0x2c, 0x30, 0x36).gamma_multiply(alpha))
+                        .fill(theme::pal().card.gamma_multiply(alpha))
                         .stroke(Stroke::new(
                             1.0_f32,
-                            theme::CARD_STROKE.gamma_multiply(alpha),
+                            theme::pal().card_stroke.gamma_multiply(alpha),
                         ))
                         .rounding(Rounding::same(theme::RADIUS_CARD))
                         .shadow(egui::Shadow {
@@ -104,15 +107,11 @@ impl Toasts {
                         .show(ui, |ui| {
                             ui.set_max_width(380.0);
                             ui.horizontal(|ui| {
-                                ui.label(
-                                    RichText::new(icon)
-                                        .font(FontId::proportional(15.0))
-                                        .color(color.gamma_multiply(alpha)),
-                                );
+                                icons::icon(ui, icon, 18.0, color.gamma_multiply(alpha));
                                 ui.add(
                                     egui::Label::new(
                                         RichText::new(&toast.text)
-                                            .color(theme::TEXT.gamma_multiply(alpha)),
+                                            .color(theme::pal().label.gamma_multiply(alpha)),
                                     )
                                     .wrap(),
                                 );

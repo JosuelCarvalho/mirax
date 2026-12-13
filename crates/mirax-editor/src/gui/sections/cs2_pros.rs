@@ -1,6 +1,6 @@
 //! Seção "CS2 Pros": miras de jogadores profissionais, agrupadas por time,
 //! com busca, filtro por time, aplicação com um clique e cópia do código
-//! de partilha do CS2.
+//! de compartilhamento do CS2.
 
 use std::collections::HashSet;
 
@@ -10,7 +10,13 @@ use eframe::egui::{
 };
 use mirax_domain::{cs2_pros, cs2_pros::FREE_AGENT, Crosshair, Cs2ProCrosshair, Offset};
 
-use crate::gui::{theme, thumbnails::Thumbnails, toast::Toasts, widgets};
+use crate::gui::{
+    icons::{self, Icon},
+    theme,
+    thumbnails::Thumbnails,
+    toast::Toasts,
+    widgets,
+};
 
 /// Largura mínima de um card (define quantas colunas cabem: 3 na largura
 /// padrão do painel, 2 ou 1 se estreito).
@@ -214,35 +220,36 @@ impl Cs2ProsSection {
     /// Barra de controle: busca + seletor de time, na largura disponível
     /// (sem nunca pedir mais espaço ao painel).
     fn controls(&mut self, ui: &mut Ui) {
-        let size = vec2(ui.available_width(), 30.0);
+        let size = vec2(ui.available_width(), theme::MIN_TARGET);
         ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = theme::GRID;
             let selected = self.team_filter.map_or("Todos os times", team_label);
-            egui::ComboBox::from_id_salt("cs2-pros-time")
-                .selected_text(selected)
-                .width(TEAM_PICKER_WIDTH)
-                .height(420.0)
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(
-                        &mut self.team_filter,
-                        None,
-                        format!("Todos os times ({})", self.entries.len()),
-                    );
-                    ui.separator();
-                    for &ti in &self.picker_order {
-                        let team = &self.teams[ti];
-                        ui.selectable_value(
-                            &mut self.team_filter,
-                            Some(team.name),
-                            format!("{} ({})", team_label(team.name), team.members.len()),
-                        );
+            widgets::select(ui, "cs2-pros-time", TEAM_PICKER_WIDTH, selected, |ui| {
+                let all = format!("Todos os times ({})", self.entries.len());
+                if widgets::menu_item(ui, self.team_filter.is_none(), &all).clicked() {
+                    self.team_filter = None;
+                    widgets::close_menu(ui);
+                }
+                widgets::menu_separator(ui);
+                for &ti in &self.picker_order {
+                    let team = &self.teams[ti];
+                    let text = format!("{} ({})", team_label(team.name), team.members.len());
+                    let on = self.team_filter == Some(team.name);
+                    if widgets::menu_item(ui, on, &text).clicked() {
+                        self.team_filter = Some(team.name);
+                        widgets::close_menu(ui);
                     }
-                });
-            ui.add(
-                egui::TextEdit::singleline(&mut self.query)
-                    .hint_text("Buscar nickname ou time")
-                    .desired_width(ui.available_width())
-                    .margin(vec2(8.0, 6.0)),
+                }
+            });
+            let width = ui.available_width();
+            widgets::text_field(
+                ui,
+                &mut self.query,
+                widgets::Field {
+                    hint: "Buscar jogador",
+                    width: Some(width),
+                    ..Default::default()
+                },
             );
         });
     }
@@ -266,21 +273,21 @@ impl Cs2ProsSection {
             Align2::LEFT_CENTER,
             count,
             font.clone(),
-            theme::TEXT_SECONDARY,
+            theme::pal().label_2,
         );
         let hint = ui.painter().text(
             rect.right_center(),
             Align2::RIGHT_CENTER,
-            "Tamanho de 1080p",
+            "Para tela Full HD",
             font,
-            theme::TEXT_TERTIARY,
+            theme::pal().label_3,
         );
         ui.interact(hint, ui.id().with("cs2-pros-1080p"), Sense::hover())
             .on_hover_cursor(CursorIcon::Help)
             .on_hover_text(
-                "As miras ficam com o tamanho que têm no jogo numa tela de \
-                 1080 px de altura. Se a sua tela for diferente, ajuste em \
-                 “Posição e tamanho” → Escala.",
+                "As miras aparecem com o tamanho que têm no jogo numa tela Full HD \
+                 (1920×1080). Se a sua tela for diferente, ajuste em “Posição e \
+                 tamanho” → Ampliação.",
             );
         ui.add_space(theme::GRID);
     }
@@ -293,7 +300,7 @@ impl Cs2ProsSection {
                     ui.label(
                         egui::RichText::new("Nenhum jogador encontrado")
                             .font(FontId::new(theme::SIZE_BODY, theme::semibold()))
-                            .color(theme::TEXT),
+                            .color(theme::pal().label),
                     );
                     widgets::helper(ui, "Tente outro nickname ou time.");
                     if ui.add(widgets::button("Limpar filtros")).clicked() {
@@ -354,61 +361,61 @@ fn team_header(ui: &mut Ui, name: &str, count: usize, open: bool) -> bool {
     );
     let response = response.on_hover_cursor(CursorIcon::PointingHand);
     let hovered = response.hovered();
+    widgets::describe(&response, egui::WidgetType::Button, name);
     let painter = ui.painter();
 
-    // Seta desenhada à mão (não depende de glifos da fonte).
-    let center = pos2(rect.left() + 5.0, rect.center().y);
     let arrow = if hovered {
-        theme::TEXT
+        theme::pal().label
     } else {
-        theme::TEXT_TERTIARY
+        theme::pal().label_3
     };
-    let points = if open {
-        vec![
-            center + vec2(-3.5, -1.75),
-            center + vec2(0.0, 1.75),
-            center + vec2(3.5, -1.75),
-        ]
-    } else {
-        vec![
-            center + vec2(-1.75, -3.5),
-            center + vec2(1.75, 0.0),
-            center + vec2(-1.75, 3.5),
-        ]
-    };
-    painter.add(egui::Shape::line(points, Stroke::new(1.5_f32, arrow)));
+    icons::paint(
+        painter,
+        if open {
+            Icon::ChevronDown
+        } else {
+            Icon::ChevronRight
+        },
+        pos2(rect.left() + 8.0, rect.center().y),
+        16.0,
+        arrow,
+    );
 
     let name_galley = painter.layout_no_wrap(
         name.to_owned(),
         FontId::new(theme::SIZE_BODY, theme::semibold()),
-        theme::TEXT,
+        theme::pal().label,
     );
     let name_pos = pos2(
-        rect.left() + 16.0,
+        rect.left() + 22.0,
         rect.center().y - name_galley.size().y / 2.0,
     );
     let mut x = name_pos.x + name_galley.size().x + 8.0;
     painter.galley(
         name_pos,
         name_galley,
-        if hovered { theme::ACCENT } else { theme::TEXT },
+        if hovered {
+            theme::pal().accent_text
+        } else {
+            theme::pal().label
+        },
     );
     let count_galley = painter.layout_no_wrap(
         count.to_string(),
         FontId::proportional(theme::SIZE_SMALL),
-        theme::TEXT_TERTIARY,
+        theme::pal().label_3,
     );
     painter.galley(
         pos2(x, rect.center().y - count_galley.size().y / 2.0),
         count_galley.clone(),
-        theme::TEXT_TERTIARY,
+        theme::pal().label_3,
     );
     x += count_galley.size().x + 10.0;
     if x < rect.right() {
         painter.hline(
             x..=rect.right(),
             rect.center().y.round() + 0.5,
-            Stroke::new(1.0_f32, theme::DIVIDER),
+            Stroke::new(1.0_f32, theme::pal().separator),
         );
     }
     ui.add_space(6.0);
@@ -428,22 +435,24 @@ fn card(
     let response = ui
         .interact(rect, id, Sense::click())
         .on_hover_cursor(CursorIcon::PointingHand);
+    widgets::describe(&response, egui::WidgetType::Button, e.pro.nick);
+    widgets::focus_ring(ui, &response, rect, theme::RADIUS_CARD);
     // Inclui o hover do botão de copiar (que fica por cima do card).
     let hovered = ui.rect_contains_pointer(rect);
 
     let fill = if in_use {
-        theme::mix(theme::CARD, theme::ACCENT, 0.10)
+        theme::mix(theme::pal().card, theme::pal().accent, 0.10)
     } else if hovered {
-        theme::mix(theme::CARD, theme::CONTROL_HOVER, 0.6)
+        theme::mix(theme::pal().card, theme::pal().fill_2, 0.6)
     } else {
-        theme::CARD
+        theme::pal().card
     };
     let stroke = if in_use {
-        Stroke::new(1.5_f32, theme::ACCENT)
+        Stroke::new(1.5_f32, theme::pal().accent)
     } else if hovered {
-        Stroke::new(1.0_f32, theme::CONTROL_ACTIVE)
+        Stroke::new(1.0_f32, theme::pal().fill_3)
     } else {
-        Stroke::new(1.0_f32, theme::CARD_STROKE)
+        Stroke::new(1.0_f32, theme::pal().card_stroke)
     };
     ui.painter()
         .rect(rect, Rounding::same(theme::RADIUS_CARD), fill, stroke);
@@ -454,15 +463,15 @@ fn card(
         vec2(rect.width() - 2.0 * CARD_PAD, TILE_HEIGHT),
     );
     ui.painter()
-        .rect_filled(tile, Rounding::same(theme::RADIUS_CONTROL), theme::FIELD);
+        .rect_filled(tile, Rounding::same(theme::RADIUS_CONTROL), theme::THUMB_BG);
     thumbs.paint(ui, &e.key, &e.sample, tile.shrink(6.0));
     if in_use {
         ui.painter().text(
             tile.left_top() + vec2(7.0, 5.0),
             Align2::LEFT_TOP,
             "Em uso",
-            FontId::new(11.0, theme::semibold()),
-            theme::ACCENT,
+            theme::semibold_font(theme::Type::Footnote.size()),
+            theme::pal().accent_text,
         );
     }
 
@@ -473,9 +482,9 @@ fn card(
         e.pro.nick,
         FontId::new(theme::SIZE_BODY, theme::semibold()),
         if in_use || hovered {
-            theme::ACCENT
+            theme::pal().accent_text
         } else {
-            theme::TEXT
+            theme::pal().label
         },
     );
 
@@ -497,7 +506,7 @@ fn card(
     action
 }
 
-const COPY_SIZE: f32 = 24.0;
+const COPY_SIZE: f32 = 32.0;
 
 /// Botão quadrado com o ícone de copiar (duas folhas), desenhado à mão.
 fn copy_button(ui: &mut Ui, rect: Rect, id: Id, code: &str) -> bool {
@@ -505,6 +514,8 @@ fn copy_button(ui: &mut Ui, rect: Rect, id: Id, code: &str) -> bool {
         .interact(rect, id, Sense::click())
         .on_hover_cursor(CursorIcon::PointingHand);
     let hovered = response.hovered();
+    widgets::describe(&response, egui::WidgetType::Button, "Copiar código CS2");
+    widgets::focus_ring(ui, &response, rect, theme::RADIUS_CONTROL);
     let painter = ui.painter();
     painter.rect_filled(
         rect,
@@ -512,9 +523,9 @@ fn copy_button(ui: &mut Ui, rect: Rect, id: Id, code: &str) -> bool {
         copy_fill(hovered),
     );
     let color = if hovered {
-        theme::ACCENT
+        theme::pal().accent_text
     } else {
-        theme::TEXT_SECONDARY
+        theme::pal().label_2
     };
     let stroke = Stroke::new(1.4_f32, color);
     let c = rect.center();
@@ -531,9 +542,9 @@ fn copy_button(ui: &mut Ui, rect: Rect, id: Id, code: &str) -> bool {
 /// Fundo do botão de copiar (a folha da frente "tampa" a de trás).
 fn copy_fill(hovered: bool) -> egui::Color32 {
     if hovered {
-        theme::CONTROL_HOVER
+        theme::pal().fill_2
     } else {
-        theme::CONTROL
+        theme::pal().fill_1
     }
 }
 

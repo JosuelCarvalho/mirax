@@ -46,8 +46,8 @@ COMANDOS:
     prev-preset              Troca para o preset anterior
     start                    Inicia o overlay
     stop                     Encerra o overlay
-    code                     Imprime o código de partilha da mira atual
-    import <CÓDIGO>          Aplica uma mira a partir de um código de partilha
+    code                     Imprime o código de compartilhamento da mira atual
+    import <CÓDIGO>          Aplica uma mira a partir de um código de compartilhamento
     profiles                 Lista as regras de perfis por jogo (janela em foco → preset)
     -h, --help               Mostra esta ajuda
     -V, --version            Mostra a versão
@@ -76,8 +76,8 @@ COMANDOS:
     prev-preset              Troca para o preset anterior
     start                    Inicia o overlay
     stop                     Encerra o overlay
-    code                     Imprime o código de partilha da mira atual
-    import <CÓDIGO>          Aplica uma mira a partir de um código de partilha
+    code                     Imprime o código de compartilhamento da mira atual
+    import <CÓDIGO>          Aplica uma mira a partir de um código de compartilhamento
     profiles                 Lista as regras de perfis por jogo (janela em foco → preset)
     -h, --help               Mostra esta ajuda
     -V, --version            Mostra a versão

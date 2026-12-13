@@ -11,9 +11,9 @@ use super::{
     overlay_status::OverlayStatus,
     preview::PreviewPanel,
     sections::{
-        color::ColorSection, cs2_pros::Cs2ProsSection, dynamic::DynamicSection, overlay, position,
-        presets::PresetsSection, profiles::ProfilesSection, shape, share::ShareSection,
-        shortcuts::ShortcutsSection, updates::UpdatesSection,
+        appearance, color::ColorSection, cs2_pros::Cs2ProsSection, dynamic::DynamicSection,
+        overlay, position, presets::PresetsSection, profiles::ProfilesSection, shape,
+        share::ShareSection, shortcuts::ShortcutsSection, updates::UpdatesSection,
     },
     sidebar::{sidebar, Section},
     theme,
@@ -48,6 +48,12 @@ pub struct EditorApp {
     history: History<Crosshair>,
     section: Section,
     confirm_reset: bool,
+    /// O modal de restaurar acabou de abrir (foca o botão principal).
+    reset_just_opened: bool,
+    /// Widget com foco no quadro anterior e se nele já houve digitação:
+    /// sem digitação, Ctrl+Z continua desfazendo a mira.
+    focus_seen: Option<egui::Id>,
+    typed_in_focus: bool,
 
     overlay_status: OverlayStatus,
     preview: PreviewPanel,
@@ -60,6 +66,11 @@ pub struct EditorApp {
     share: ShareSection,
     shortcuts: ShortcutsSection,
     updates: UpdatesSection,
+    /// Tema e "reduzir movimento" (persistidos nas preferências do app).
+    appearance: theme::Appearance,
+    /// Tema da barra de título já aplicado (só Windows).
+    #[cfg(windows)]
+    title_bar_dark: Option<bool>,
     toasts: Toasts,
     /// Marca do Mirax na barra superior (ausente se o PNG não decodificar).
     mark: Option<egui::TextureHandle>,
@@ -71,9 +82,11 @@ impl EditorApp {
         services: Services,
         startup_message: Option<String>,
     ) -> Self {
-        theme::apply(&cc.egui_ctx);
-        #[cfg(windows)]
-        super::title_bar::use_dark(cc);
+        let appearance = theme::Appearance {
+            theme: services.configure_updates.theme().unwrap_or_default(),
+            reduce_motion: services.configure_updates.reduce_motion().unwrap_or(false),
+        };
+        theme::init(&cc.egui_ctx, appearance);
 
         let mut toasts = Toasts::default();
         let state = match services.edit.current() {
@@ -99,6 +112,9 @@ impl EditorApp {
             history: History::default(),
             section: Section::Mira,
             confirm_reset: false,
+            reset_just_opened: false,
+            focus_seen: None,
+            typed_in_focus: false,
             overlay_status: OverlayStatus::new(&services.overlay),
             preview: PreviewPanel::new(services.renderer.clone(), services.backgrounds.clone()),
             thumbnails: Thumbnails::new(services.renderer.clone()),
@@ -110,6 +126,9 @@ impl EditorApp {
             share: ShareSection::default(),
             shortcuts: ShortcutsSection::default(),
             updates: UpdatesSection::new(&services),
+            appearance,
+            #[cfg(windows)]
+            title_bar_dark: None,
             toasts,
             mark: brand::load_mark(&cc.egui_ctx),
             services,
@@ -176,6 +195,26 @@ impl EditorApp {
         }
     }
 
+    fn save_appearance(&mut self) {
+        let uc = &self.services.configure_updates;
+        let saved = uc
+            .set_theme(self.appearance.theme)
+            .and_then(|()| uc.set_reduce_motion(self.appearance.reduce_motion));
+        if let Err(e) = saved {
+            self.toasts
+                .error(format!("Não foi possível salvar a aparência ({e})."));
+        }
+    }
+
+    /// A barra de título nativa do Windows acompanha o tema.
+    #[cfg(windows)]
+    fn sync_title_bar(&mut self, frame: &eframe::Frame, dark: bool) {
+        if self.title_bar_dark != Some(dark) {
+            self.title_bar_dark = Some(dark);
+            super::title_bar::use_dark(frame, dark);
+        }
+    }
+
     // ------------------------------------------------------------ ações
 
     fn undo(&mut self) {
@@ -190,11 +229,36 @@ impl EditorApp {
         }
     }
 
-    /// Atalhos globais. Campos de texto têm prioridade (desfazer do próprio
-    /// campo, copiar a seleção etc.).
+    /// Atalhos globais. Um campo de texto em que o usuário já digitou tem
+    /// prioridade (desfazer do próprio campo, copiar a seleção etc.); com o
+    /// foco no campo mas sem digitação, os atalhos valem para a mira.
     fn handle_shortcuts(&mut self, ctx: &egui::Context) {
-        if ctx.wants_keyboard_input() {
-            return;
+        let typing = ctx.wants_keyboard_input();
+        let focused = ctx.memory(|m| m.focused());
+        if focused != self.focus_seen {
+            self.focus_seen = focused;
+            self.typed_in_focus = false;
+        }
+        if typing {
+            let typed = ctx.input(|i| {
+                i.events.iter().any(|e| {
+                    matches!(
+                        e,
+                        egui::Event::Text(_) | egui::Event::Paste(_) | egui::Event::Cut
+                    ) || matches!(
+                        e,
+                        egui::Event::Key {
+                            key: Key::Backspace | Key::Delete,
+                            pressed: true,
+                            ..
+                        }
+                    )
+                })
+            });
+            self.typed_in_focus |= typed;
+            if self.typed_in_focus {
+                return;
+            }
         }
         let (undo, redo, copy) = ctx.input_mut(|i| {
             // O mais específico primeiro (Ctrl+Shift+Z antes de Ctrl+Z).
@@ -208,7 +272,7 @@ impl EditorApp {
         } else if undo {
             self.undo();
         }
-        if copy && self.section == Section::Partilhar {
+        if copy && !typing && self.section == Section::Compartilhar {
             ShareSection::copy_code(
                 ctx,
                 &self.services.share,
@@ -222,9 +286,9 @@ impl EditorApp {
 
     fn top_bar(&mut self, ctx: &egui::Context) {
         let frame = egui::Frame::none()
-            .fill(theme::BG_SIDEBAR)
+            .fill(theme::pal().sidebar)
             .inner_margin(egui::Margin::symmetric(16.0, 10.0))
-            .stroke(egui::Stroke::new(1.0_f32, theme::DIVIDER));
+            .stroke(egui::Stroke::new(1.0_f32, theme::pal().separator));
         egui::TopBottomPanel::top("barra")
             .frame(frame)
             .exact_height(56.0)
@@ -245,42 +309,49 @@ impl EditorApp {
                 }
                 if actions.reset {
                     self.confirm_reset = true;
+                    self.reset_just_opened = true;
                 }
             });
     }
 
     fn navigation(&mut self, ctx: &egui::Context) {
         let frame = egui::Frame::none()
-            .fill(theme::BG_SIDEBAR)
+            .fill(theme::pal().sidebar)
             .inner_margin(egui::Margin::symmetric(10.0, 4.0));
         egui::SidePanel::left("navegacao")
             .frame(frame)
             .resizable(false)
-            .exact_width(188.0)
+            .exact_width(208.0)
             .show_separator_line(true)
             .show(ctx, |ui| {
-                sidebar(ui, &mut self.section, self.overlay_status.running);
-                ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-                    ui.add_space(12.0);
-                    ui.horizontal(|ui| {
-                        ui.add_space(10.0);
-                        ui.label(
-                            RichText::new(format!("Versão {}", env!("CARGO_PKG_VERSION")))
-                                .size(theme::SIZE_SMALL)
-                                .color(theme::TEXT_TERTIARY),
-                        );
+                // Rodapé com altura reservada: a lista rola se faltar espaço.
+                const FOOTER: f32 = 36.0;
+                let list_height = (ui.available_height() - FOOTER).max(0.0);
+                egui::ScrollArea::vertical()
+                    .max_height(list_height)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        sidebar(ui, &mut self.section, self.overlay_status.running);
                     });
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    ui.add_space(10.0);
+                    ui.label(
+                        RichText::new(format!("Versão {}", env!("CARGO_PKG_VERSION")))
+                            .size(theme::SIZE_SMALL)
+                            .color(theme::pal().label_3),
+                    );
                 });
             });
     }
 
     fn inspector(&mut self, ctx: &egui::Context) {
-        let frame = egui::Frame::none().fill(theme::BG_INSPECTOR);
+        let frame = egui::Frame::none().fill(theme::pal().grouped);
         egui::SidePanel::left("inspetor")
             .frame(frame)
             .resizable(true)
-            .default_width(440.0)
-            .width_range(380.0..=600.0)
+            .default_width(420.0)
+            .width_range(380.0..=620.0)
             .show(ctx, |ui| {
                 egui::ScrollArea::vertical()
                     .id_salt(("inspetor", self.section))
@@ -288,10 +359,10 @@ impl EditorApp {
                     .show(ui, |ui| {
                         egui::Frame::none()
                             .inner_margin(egui::Margin {
-                                left: 24.0,
-                                right: 24.0,
-                                top: 20.0,
-                                bottom: 24.0,
+                                left: theme::INSPECTOR_MARGIN,
+                                right: theme::INSPECTOR_MARGIN,
+                                top: 24.0,
+                                bottom: 28.0,
                             })
                             .show(ui, |ui| self.section_content(ui));
                     });
@@ -320,7 +391,7 @@ impl EditorApp {
             Section::Cs2Pros => self
                 .cs2_pros
                 .ui(ui, c, &mut self.thumbnails, &mut self.toasts),
-            Section::Partilhar => self.share.ui(ui, &self.services.share, c, &mut self.toasts),
+            Section::Compartilhar => self.share.ui(ui, &self.services.share, c, &mut self.toasts),
             Section::Atalhos => self.shortcuts.ui(
                 ui,
                 &mut self.state.shortcuts,
@@ -342,6 +413,11 @@ impl EditorApp {
                     &mut self.state.overlay,
                     &mut self.toasts,
                 );
+                if appearance::ui(ui, &mut self.appearance) {
+                    theme::set_appearance(ui.ctx(), self.appearance);
+                    ui.ctx().request_repaint();
+                    self.save_appearance();
+                }
                 self.updates.ui(ui, &self.services, &mut self.toasts);
             }
         }
@@ -349,7 +425,7 @@ impl EditorApp {
 
     fn preview(&mut self, ctx: &egui::Context) {
         let frame = egui::Frame::none()
-            .fill(theme::BG_WINDOW)
+            .fill(theme::pal().window)
             .inner_margin(egui::Margin::same(20.0));
         egui::CentralPanel::default().frame(frame).show(ctx, |ui| {
             // Simulação da mira dinâmica (só enquanto há atividade simulada).
@@ -396,8 +472,7 @@ impl EditorApp {
             .fixed_size([360.0, 0.0])
             .show(ctx, |ui| {
                 ui.label(
-                    RichText::new("Restaurar a mira padrão?")
-                        .font(egui::FontId::new(17.0, theme::semibold())),
+                    RichText::new("Restaurar a mira padrão?").font(theme::font(theme::Type::Title)),
                 );
                 ui.add_space(4.0);
                 widgets::helper(
@@ -407,7 +482,25 @@ impl EditorApp {
                 );
                 ui.add_space(theme::GRID);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add(widgets::primary_button("Restaurar")).clicked() {
+                    let primary = ui.add(widgets::primary_button("Restaurar"));
+                    if self.reset_just_opened {
+                        primary.request_focus();
+                        self.reset_just_opened = false;
+                    }
+                    let enter = ui.input(|i| {
+                        i.events.iter().any(|e| {
+                            matches!(
+                                e,
+                                egui::Event::Key {
+                                    key: Key::Enter,
+                                    pressed: true,
+                                    repeat: false,
+                                    ..
+                                }
+                            )
+                        })
+                    });
+                    if primary.clicked() || enter {
                         self.state.crosshair = Crosshair::default();
                         self.confirm_reset = false;
                         self.toasts
@@ -423,6 +516,15 @@ impl EditorApp {
 
 impl eframe::App for EditorApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        #[cfg(windows)]
+        {
+            let dark = theme::sync(ctx);
+            self.sync_title_bar(_frame, dark);
+        }
+        #[cfg(not(windows))]
+        theme::sync(ctx);
+        widgets::track_input_mode(ctx);
+        widgets::track_input_mode(ctx);
         self.poll_external_changes(ctx);
         self.overlay_status.poll_if_due(ctx, &self.services.overlay);
         self.updates.poll(ctx, &mut self.toasts);

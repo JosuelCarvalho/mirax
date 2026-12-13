@@ -10,10 +10,10 @@ const PREFIX: &str = "MRX1-";
 /// Versão 2: mesma carga JSON, mas marca miras que usam recursos novos
 /// (estilos `segmented`/`scatter` ou pulso). Um Mirax sem esses recursos
 /// recusa o código com uma mensagem clara, em vez de mostrar em silêncio
-/// uma cruz no lugar da mira partilhada.
+/// uma cruz no lugar da mira compartilhada.
 const PREFIX_V2: &str = "MRX2-";
 /// Prefixo dos códigos gerados quando o projeto se chamava "Retícula".
-/// Continua aceito na importação para não invalidar códigos já partilhados.
+/// Continua aceito na importação para não invalidar códigos já compartilhados.
 const LEGACY_PREFIX: &str = "RET1-";
 
 /// A mira depende de algo que o formato da versão 1 não conhece?
@@ -21,7 +21,7 @@ fn needs_v2(c: &Crosshair) -> bool {
     matches!(c.style, CrosshairStyle::Segmented | CrosshairStyle::Scatter) || c.pulse.enabled
 }
 
-/// Código de partilha: prefixo + JSON em base64 (URL-safe).
+/// Código de compartilhamento: prefixo + JSON em base64 (URL-safe).
 ///
 /// - `MRX1-`: miras que só usam recursos da versão 1. Idêntico ao formato
 ///   antigo (os campos novos vão no JSON, mas versões antigas os ignoram).

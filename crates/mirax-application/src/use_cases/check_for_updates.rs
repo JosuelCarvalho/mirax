@@ -160,6 +160,7 @@ mod tests {
             auto_check: false,
             last_check: Some(100),
             latest: None,
+            ..Default::default()
         };
         let (uc, _, _) = setup(src.clone(), prefs, 101);
         assert_eq!(uc.execute(false).unwrap(), None);

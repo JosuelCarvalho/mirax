@@ -1,8 +1,8 @@
-//! Preferências do atualizador em `~/.config/mirax/updates.json`.
+//! Preferências do app (atualizador e aparência) em `~/.config/mirax/updates.json`.
 
 use std::{io::ErrorKind, path::PathBuf};
 
-use mirax_application::{PortError, UpdatePrefs, UpdatePrefsRepository};
+use mirax_application::{PortError, ThemeChoice, UpdatePrefs, UpdatePrefsRepository};
 use mirax_domain::{ReleaseAsset, ReleaseInfo, Version};
 use serde::{Deserialize, Serialize};
 
@@ -27,6 +27,9 @@ struct PrefsDto {
     last_check: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     latest: Option<ReleaseDto>,
+    /// "system" (padrão), "light" ou "dark".
+    theme: String,
+    reduce_motion: bool,
 }
 
 impl Default for PrefsDto {
@@ -36,6 +39,8 @@ impl Default for PrefsDto {
             auto_check: true,
             last_check: None,
             latest: None,
+            theme: ThemeChoice::System.id().to_owned(),
+            reduce_motion: false,
         }
     }
 }
@@ -107,6 +112,8 @@ impl UpdatePrefsRepository for JsonUpdatePrefsRepository {
             auto_check: dto.auto_check,
             last_check: dto.last_check,
             latest: dto.latest.and_then(ReleaseDto::into_domain),
+            theme: ThemeChoice::from_id(&dto.theme),
+            reduce_motion: dto.reduce_motion,
         })
     }
 
@@ -116,6 +123,8 @@ impl UpdatePrefsRepository for JsonUpdatePrefsRepository {
             auto_check: prefs.auto_check,
             last_check: prefs.last_check,
             latest: prefs.latest.as_ref().map(ReleaseDto::from),
+            theme: prefs.theme.id().to_owned(),
+            reduce_motion: prefs.reduce_motion,
         };
         let json = serde_json::to_vec_pretty(&dto).map_err(|e| PortError::Format(e.to_string()))?;
         atomic::write(&self.path, &json).map_err(|e| PortError::Io(e.to_string()))
@@ -157,6 +166,8 @@ mod tests {
                     url: "https://u".into(),
                 }],
             }),
+            theme: ThemeChoice::Dark,
+            reduce_motion: true,
         };
         r.save(&prefs).unwrap();
         assert_eq!(r.load().unwrap(), prefs);

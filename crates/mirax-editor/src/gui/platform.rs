@@ -7,6 +7,9 @@ mod texts {
     pub const TRAY_HINT: &str = "Fechar a janela não desliga a mira — ela continua ativa e fica \
                                  no ícone da bandeja (canto superior direito).";
     pub const AUTOSTART_LABEL: &str = "Iniciar com o sistema";
+    pub const SHOW_SHORTCUT_HINT: &str = "Mostra ou esconde a mira sem encerrar o overlay.\n\
+                                          Atalho: crie um no teclado do sistema com o comando \
+                                          “mirax toggle” (veja a seção Overlay).";
     pub const IMAGE_PATH_HINT: &str = "/home/voce/Imagens/mira.png";
     pub const PREVIEW_PATH_HINT: &str = "/caminho/para/imagem.png";
     pub const UPDATE_AVAILABLE_HINT: &str = "Se o sistema pedir sua senha, é para instalar o \
@@ -23,6 +26,8 @@ mod texts {
     pub const TRAY_HINT: &str = "Fechar a janela não desliga a mira — ela continua ativa e fica \
                                  no ícone da bandeja, perto do relógio.";
     pub const AUTOSTART_LABEL: &str = "Iniciar com o Windows";
+    pub const SHOW_SHORTCUT_HINT: &str =
+        "Mostra ou esconde a mira sem encerrar o overlay.\nAtalho: Win+F9";
     pub const IMAGE_PATH_HINT: &str = r"C:\Users\voce\Pictures\mira.png";
     pub const PREVIEW_PATH_HINT: &str = r"C:\caminho\para\imagem.png";
     pub const UPDATE_AVAILABLE_HINT: &str =

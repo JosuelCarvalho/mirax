@@ -13,7 +13,12 @@ use mirax_application::{HotkeyAvailability, HotkeyReport};
 use mirax_domain::{Key, Shortcut, ShortcutAction, Shortcuts};
 
 use crate::composition::Services;
-use crate::gui::{theme, toast::Toasts, widgets};
+use crate::gui::{
+    icons::Icon,
+    theme,
+    toast::Toasts,
+    widgets::{self, Head},
+};
 
 const REPORT_EVERY: Duration = Duration::from_secs(1);
 
@@ -59,22 +64,24 @@ impl ShortcutsSection {
     }
 
     fn status_card(&self, ui: &mut Ui, overlay_running: bool, toasts: &mut Toasts) {
-        widgets::group(ui, "Situação", None, |card| {
+        let p = theme::pal();
+        let head = Head {
+            title: "Situação",
+            icon: Some(Icon::Keyboard),
+            ..Default::default()
+        };
+        widgets::group_head(ui, head, |card| {
             card.row("Atalhos globais", |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     match (&self.report, overlay_running) {
-                        (_, false) => {
-                            widgets::status_pill(ui, "Overlay parado", theme::TEXT_TERTIARY, false)
-                        }
-                        (None, true) => {
-                            widgets::status_pill(ui, "Aguardando", theme::TEXT_TERTIARY, false)
-                        }
+                        (_, false) => widgets::status_pill(ui, "Overlay parado", p.label_3, false),
+                        (None, true) => widgets::status_pill(ui, "Aguardando", p.label_3, false),
                         (Some(r), true) => match r.availability {
                             HotkeyAvailability::Active => {
-                                widgets::status_pill(ui, "Ativos", theme::SUCCESS, true)
+                                widgets::status_pill(ui, "Ativos", p.success, true)
                             }
                             HotkeyAvailability::Unavailable { .. } => {
-                                widgets::status_pill(ui, "Indisponíveis", theme::WARNING, true)
+                                widgets::status_pill(ui, "Indisponíveis", p.warning, true)
                             }
                         },
                     };
@@ -84,7 +91,7 @@ impl ShortcutsSection {
                 card.full(|ui| {
                     widgets::helper(
                         ui,
-                        "Os atalhos são registrados pelo overlay: inicie-o na seção Overlay.",
+                        "Quem registra os atalhos é o overlay: inicie-o na seção Overlay.",
                     )
                 });
             } else if let Some(HotkeyReport {
@@ -92,16 +99,15 @@ impl ShortcutsSection {
                 ..
             }) = &self.report
             {
+                card.notice(
+                    Icon::Alert,
+                    p.warning,
+                    &format!("Neste sistema o recurso está desativado: {reason}."),
+                );
                 card.full(|ui| {
-                    ui.label(
-                        RichText::new(format!(
-                            "Neste sistema o recurso está desativado: {reason}."
-                        ))
-                        .color(theme::TEXT),
-                    );
                     widgets::helper(
                         ui,
-                        "Atrele estes comandos a teclas nas configurações do seu compositor \
+                        "Atrele estes comandos a teclas nas configurações do seu sistema \
                          (no COSMIC: Configurações › Teclado › Atalhos personalizados):",
                     );
                     for action in ShortcutAction::ALL {
@@ -118,55 +124,66 @@ impl ShortcutsSection {
             .as_ref()
             .map(|r| r.rejected.clone())
             .unwrap_or_default();
-        widgets::group(
-            ui,
-            "Combinações",
-            Some(
-                "Escreva com +, ex.: Ctrl+Alt+F9 ou Super+F10. Teclas aceitas: F1 a F24, A a Z, \
-                 0 a 9 e Space, com ao menos um modificador (Ctrl, Alt, Shift, Super). \
-                 \"Capturar\" lê Ctrl/Alt/Shift; para Super, digite.",
+        let head = Head {
+            title: "Combinações",
+            icon: Some(Icon::Keyboard),
+            help: Some(
+                "Escreva com +, ex.: Ctrl+Alt+F9 ou Super+F10. Teclas aceitas: F1 a F24, \
+                 A a Z, 0 a 9 e Space, com ao menos um modificador (Ctrl, Alt, Shift ou \
+                 Super). \"Capturar\" lê Ctrl, Alt e Shift; para Super, digite.",
             ),
-            |card| {
-                for action in ShortcutAction::ALL {
-                    card.row(action.label(), |ui| {
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if ui.add(widgets::button("Limpar")).clicked() {
-                                self.apply(shortcuts, action, None, toasts);
+            footnote: None,
+        };
+        widgets::group_head(ui, head, |card| {
+            for action in ShortcutAction::ALL {
+                let current = shortcuts.get(action).map(|s| s.to_string());
+                card.row(action.label(), |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        match &current {
+                            Some(text) => {
+                                widgets::keycap(ui, text);
                             }
-                            let capturing = self.capturing == Some(action);
-                            let label = if capturing {
-                                "Pressione…"
-                            } else {
-                                "Capturar"
-                            };
-                            if ui.add(widgets::button(label)).clicked() {
-                                self.capturing = (!capturing).then_some(action);
-                            }
-                            self.field(ui, shortcuts, action, toasts);
-                        });
+                            None => widgets::helper(ui, "Sem atalho"),
+                        };
                     });
-                    if rejected.contains(&action) {
-                        card.full(|ui| {
-                            ui.label(
-                                RichText::new(
-                                    "O sistema recusou esta combinação (provavelmente já está \
-                                     em uso por outro programa). Escolha outra.",
-                                )
-                                .size(theme::SIZE_SMALL)
-                                .color(theme::WARNING),
-                            );
-                        });
-                    }
-                }
-                card.full(|ui| {
-                    if ui.add(widgets::button("Restaurar padrões")).clicked() {
-                        *shortcuts = Shortcuts::default();
-                        self.buffers.clear();
-                        toasts.ok("Atalhos restaurados para o padrão.");
-                    }
                 });
-            },
-        );
+                card.full(|ui| {
+                    widgets::inline_row(ui, Layout::right_to_left(Align::Center), |ui| {
+                        if ui
+                            .add_enabled(current.is_some(), widgets::button("Limpar"))
+                            .clicked()
+                        {
+                            self.apply(shortcuts, action, None, toasts);
+                        }
+                        let capturing = self.capturing == Some(action);
+                        let label = if capturing {
+                            "Pressione…"
+                        } else {
+                            "Capturar"
+                        };
+                        if ui.add(widgets::button(label)).clicked() {
+                            self.capturing = (!capturing).then_some(action);
+                        }
+                        self.field(ui, shortcuts, action, toasts);
+                    });
+                });
+                if rejected.contains(&action) {
+                    card.notice(
+                        Icon::Alert,
+                        theme::pal().warning,
+                        "O sistema recusou esta combinação (talvez outro programa já a use). \
+                         Escolha outra.",
+                    );
+                }
+            }
+            card.full(|ui| {
+                if ui.add(widgets::button("Restaurar padrões")).clicked() {
+                    *shortcuts = Shortcuts::default();
+                    self.buffers.clear();
+                    toasts.ok("Atalhos restaurados.");
+                }
+            });
+        });
     }
 
     /// Campo de texto de uma ação: confirma (Enter ou perda de foco) se o
@@ -186,12 +203,14 @@ impl ShortcutsSection {
             .buffers
             .entry(action)
             .or_insert_with(|| current.clone());
-        let response = ui.add(
-            egui::TextEdit::singleline(buffer)
-                .hint_text("sem atalho")
-                .font(egui::TextStyle::Monospace)
-                .desired_width(150.0)
-                .margin(egui::vec2(8.0, 6.0)),
+        let response = widgets::text_field(
+            ui,
+            buffer,
+            widgets::Field {
+                hint: "Digite, ex.: Super+F10",
+                mono: true,
+                ..Default::default()
+            },
         );
         if response.lost_focus() {
             let text = std::mem::take(buffer);
@@ -272,22 +291,12 @@ impl ShortcutsSection {
 
 /// Linha "comando + Copiar" para o usuário atrelar no compositor.
 fn command_row(ui: &mut Ui, action: ShortcutAction, toasts: &mut Toasts) {
-    ui.horizontal(|ui| {
-        egui::Frame::none()
-            .fill(theme::FIELD)
-            .rounding(6.0)
-            .inner_margin(egui::Margin::symmetric(10.0, 5.0))
-            .show(ui, |ui| {
-                ui.label(
-                    RichText::new(action.cli_command())
-                        .monospace()
-                        .color(theme::ACCENT),
-                );
-            });
+    widgets::inline_row(ui, Layout::left_to_right(Align::Center), |ui| {
+        widgets::keycap(ui, action.cli_command());
         if ui.add(widgets::button("Copiar")).clicked() {
             ui.ctx().copy_text(action.cli_command().to_owned());
             toasts.ok("Comando copiado.");
         }
-        ui.label(RichText::new(action.label()).color(theme::TEXT_SECONDARY));
+        ui.label(RichText::new(action.label()).color(theme::pal().label_2));
     });
 }

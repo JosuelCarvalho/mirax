@@ -14,8 +14,8 @@ pub use ports::{
     DecodedImage, EditorLauncher, GlobalHotkeys, HotkeyAvailability, HotkeyReport,
     HotkeyReportRepository, ImageLoader, InputActivitySource, InputAvailability, InstallOutcome,
     LinkOpener, MonotonicClock, OverlayProcess, PortError, PresetRepository, ReleaseSource,
-    RenderedImage, ScreenshotFinder, ShareCodec, StateRepository, UpdateInstaller, UpdatePrefs,
-    UpdatePrefsRepository,
+    RenderedImage, ScreenshotFinder, ShareCodec, StateRepository, ThemeChoice, UpdateInstaller,
+    UpdatePrefs, UpdatePrefsRepository,
 };
 pub use use_cases::{
     check_for_updates::{CheckForUpdates, CHECK_INTERVAL_SECS},
