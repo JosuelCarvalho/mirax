@@ -8,10 +8,42 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/licen%C3%A7a-PolyForm%20Noncommercial%201.0.0-blue" alt="Licença: PolyForm Noncommercial 1.0.0"></a>
 </p>
 
-**Mirax** é uma mira (crosshair) em overlay para Linux/Wayland — e, em
-teste, para [Windows](#windows-em-teste). Ele desenha
-uma mira configurável no centro da tela, acima de qualquer janela — inclusive
+**Mirax** é uma mira (crosshair) em overlay, feita principalmente para
+Linux/Wayland e, em teste, para [Windows](#windows-em-teste). Ele desenha uma
+mira configurável no centro da tela, acima de qualquer janela — inclusive
 jogos em tela cheia — sem tocar no processo do jogo.
+
+## Para quem é
+
+O Mirax foi feito para duas situações:
+
+1. **Você usa (ou usava) uma ferramenta de mira em overlay no Windows, como o
+   CrosshairX, está migrando para o Linux e quer a mesma coisa lá**: uma mira
+   por cima de qualquer janela, inclusive jogos em tela cheia e no gamescope,
+   sem mexer no processo do jogo.
+2. **Você não quer pagar por uma ferramenta de mira no Windows e procura uma
+   alternativa gratuita.** A licença
+   [PolyForm Noncommercial 1.0.0](LICENSE) permite uso pessoal e não comercial
+   sem custo. Ela **não** é uma licença de código aberto da OSI, e o uso
+   comercial exige permissão do autor.
+
+Sobre as plataformas: **Linux/Wayland é o alvo principal**. O Windows
+continua marcado como **em teste** e pode ter arestas; veja a seção
+[Windows (em teste)](#windows-em-teste).
+
+O que você encontra aqui (a lista completa está em [Funcionalidades](#funcionalidades)):
+
+- presets para salvar e trocar de mira;
+- importação do código de mira do CS2 e de miras de pros;
+- perfis por jogo, com uma mira diferente para cada programa;
+- mira dinâmica opcional, que reage ao tiro e ao movimento;
+- tema claro ou escuro no editor.
+
+> O CrosshairX é citado só como exemplo do tipo de ferramenta. O Mirax não tem
+> relação com o CrosshairX nem com seus autores; marcas pertencem a seus donos.
+> Como em qualquer overlay, leia [Sobre anti-cheat](#sobre-anti-cheat) antes de
+> usar em jogos com proteção: não há promessa de compatibilidade com nenhum
+> sistema anti-cheat.
 
 O projeto tem dois programas:
 
