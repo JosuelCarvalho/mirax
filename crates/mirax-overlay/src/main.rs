@@ -243,7 +243,8 @@ fn run_linux(overlay: Overlay) -> Result<(), wayland::WaylandError> {
     let initial = controller.frame();
     let quit = flags.quit;
     let result = wayland::run(initial, POLL_INTERVAL, move || {
-        tick::next(&mut controller, &pid_file, &quit)
+        let action = tick::next(&mut controller, &pid_file, &quit);
+        (action, controller.next_delay(POLL_INTERVAL))
     });
     if let Some(tray) = tray {
         tray.shutdown();

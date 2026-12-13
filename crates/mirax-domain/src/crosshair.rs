@@ -1,4 +1,4 @@
-use crate::{color::Rgb, style::CrosshairStyle, Param};
+use crate::{color::Rgb, pulse::Pulse, style::CrosshairStyle, Param};
 
 /// Faixas válidas de cada parâmetro. Fonte única da verdade: a interface
 /// usa estes limites nos sliders e `Crosshair::sanitized` os aplica.
@@ -15,6 +15,14 @@ pub mod limits {
     pub const ROTATION: RangeInclusive<f32> = 0.0..=359.0;
     pub const SCALE: RangeInclusive<f32> = 0.25..=4.0;
     pub const OFFSET: RangeInclusive<i32> = -300..=300;
+    /// Quantidade de arcos / pontos.
+    pub const COUNT: RangeInclusive<u32> = 2..=12;
+    /// Espaço angular entre os arcos, em graus.
+    pub const SEGMENT_GAP: RangeInclusive<f32> = 0.0..=60.0;
+    /// Período do pulso, em segundos.
+    pub const PULSE_PERIOD: RangeInclusive<f32> = 0.4..=6.0;
+    /// Amplitude do pulso, em pixels.
+    pub const PULSE_AMPLITUDE: RangeInclusive<f32> = 0.5..=20.0;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -60,6 +68,12 @@ pub struct Crosshair {
     pub gap: f32,
     pub dot_size: f32,
     pub radius: f32,
+    /// Quantidade de arcos (`Segmented`) ou de pontos (`Scatter`).
+    pub count: u32,
+    /// Espaço angular entre os arcos, em graus (`Segmented`).
+    pub segment_gap: f32,
+    /// Efeito de pulso (respiração).
+    pub pulse: Pulse,
     pub center_dot: bool,
     pub outline: Outline,
     /// Graus, sentido horário.
@@ -83,6 +97,9 @@ impl Default for Crosshair {
             gap: 3.0,
             dot_size: 3.0,
             radius: 10.0,
+            count: 4,
+            segment_gap: 20.0,
+            pulse: Pulse::default(),
             center_dot: false,
             outline: Outline {
                 enabled: true,
@@ -97,6 +114,10 @@ impl Default for Crosshair {
             image_path: None,
         }
     }
+}
+
+fn clamp_count(v: u32) -> u32 {
+    v.clamp(*limits::COUNT.start(), *limits::COUNT.end())
 }
 
 fn clamp(v: f32, r: &std::ops::RangeInclusive<f32>) -> f32 {
@@ -118,6 +139,10 @@ impl Crosshair {
         self.gap = clamp(self.gap, &GAP);
         self.dot_size = clamp(self.dot_size, &DOT_SIZE);
         self.radius = clamp(self.radius, &RADIUS);
+        self.count = clamp_count(self.count);
+        self.segment_gap = clamp(self.segment_gap, &SEGMENT_GAP);
+        self.pulse.period = clamp(self.pulse.period, &PULSE_PERIOD);
+        self.pulse.amplitude = clamp(self.pulse.amplitude, &PULSE_AMPLITUDE);
         self.outline.thickness = clamp(self.outline.thickness, &OUTLINE);
         self.rotation = if self.rotation.is_finite() {
             self.rotation.rem_euclid(360.0)
@@ -166,6 +191,32 @@ mod tests {
         assert_eq!(c.rotation, 270.0);
         assert_eq!(c.scale, *limits::SCALE.start());
         assert_eq!(c.offset, Offset { x: 300, y: -300 });
+    }
+
+    #[test]
+    fn sanitized_clamps_new_fields() {
+        let c = Crosshair {
+            count: 99,
+            segment_gap: f32::INFINITY,
+            pulse: Pulse {
+                enabled: true,
+                period: f32::NAN,
+                amplitude: -3.0,
+            },
+            ..Crosshair::default()
+        }
+        .sanitized();
+        assert_eq!(c.count, *limits::COUNT.end());
+        assert_eq!(c.segment_gap, *limits::SEGMENT_GAP.start());
+        assert_eq!(c.pulse.period, *limits::PULSE_PERIOD.start());
+        assert_eq!(c.pulse.amplitude, *limits::PULSE_AMPLITUDE.start());
+        assert!(c.pulse.enabled);
+        let c = Crosshair {
+            count: 0,
+            ..Crosshair::default()
+        }
+        .sanitized();
+        assert_eq!(c.count, 2);
     }
 
     #[test]

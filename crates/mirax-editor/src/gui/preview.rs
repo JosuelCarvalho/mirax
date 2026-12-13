@@ -14,13 +14,14 @@ use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
 use std::thread;
+use std::time::Duration;
 
 use eframe::egui::{
     self, pos2, vec2, Align, Color32, ColorImage, CursorIcon, FontId, Layout, Painter, Rect,
     RichText, Rounding, Sense, Stroke, TextureHandle, TextureOptions, Ui,
 };
 use mirax_application::{CrosshairRenderer, DecodedImage, PreviewBackgrounds};
-use mirax_domain::Crosshair;
+use mirax_domain::{pulse, Crosshair};
 
 use super::scene_view::{self, SceneView, Size};
 use super::{theme, widgets};
@@ -136,8 +137,9 @@ pub struct PreviewPanel {
     renderer: Arc<dyn CrosshairRenderer>,
     backgrounds: Arc<PreviewBackgrounds>,
     texture: Option<TextureHandle>,
-    /// Mira que gerou a textura atual (evita rasterizar a cada quadro).
-    rendered_for: Option<Crosshair>,
+    /// Mira (e expansão do pulso) que geraram a textura atual (evita
+    /// rasterizar a cada quadro).
+    rendered_for: Option<(Crosshair, f32)>,
     zoom: Zoom,
     background: Background,
 
@@ -571,11 +573,24 @@ impl PreviewPanel {
     }
 
     fn refresh_texture(&mut self, ctx: &egui::Context, crosshair: &Crosshair) {
-        if self.rendered_for.as_ref() == Some(crosshair) && self.texture.is_some() {
+        // Pulso: relógio da própria interface, e novos quadros só enquanto
+        // o pulso está ligado (sem ele a prévia continua parada).
+        let expansion = if pulse::is_active(crosshair) {
+            ctx.request_repaint_after(Duration::from_millis(33));
+            pulse::frame_expansion_px(crosshair, ctx.input(|i| i.time) as f32)
+        } else {
+            0.0
+        };
+        if self
+            .rendered_for
+            .as_ref()
+            .is_some_and(|(c, e)| c == crosshair && *e == expansion)
+            && self.texture.is_some()
+        {
             return;
         }
-        let rendered = self.renderer.render(crosshair);
-        self.rendered_for = Some(crosshair.clone());
+        let rendered = self.renderer.render_expanded(crosshair, expansion);
+        self.rendered_for = Some((crosshair.clone(), expansion));
 
         if rendered.width == 0 || rendered.height == 0 {
             self.texture = None;

@@ -64,6 +64,24 @@ mod tests {
     }
 
     #[test]
+    fn new_fields_roundtrip_and_old_files_get_defaults() {
+        let repo = JsonStateRepository::new(temp_file("novos"));
+        let mut s = AppState::default();
+        s.crosshair.style = CrosshairStyle::Segmented;
+        s.crosshair.count = 9;
+        s.crosshair.pulse.enabled = true;
+        s.crosshair.pulse.period = 3.0;
+        repo.save(&s).unwrap();
+        assert_eq!(repo.load().unwrap(), s);
+
+        let path = temp_file("antigo");
+        std::fs::write(&path, r#"{"version":1,"crosshair":{"style":"cross"}}"#).unwrap();
+        let loaded = JsonStateRepository::new(path).load().unwrap();
+        assert_eq!(loaded.crosshair.count, 4);
+        assert!(!loaded.crosshair.pulse.enabled);
+    }
+
+    #[test]
     fn partial_file_uses_defaults_for_missing_fields() {
         let path = temp_file("partial");
         std::fs::write(&path, r#"{"crosshair":{"style":"dot"}}"#).unwrap();

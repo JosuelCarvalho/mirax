@@ -1,16 +1,34 @@
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use mirax_application::{PortError, ShareCodec};
-use mirax_domain::Crosshair;
+use mirax_domain::{Crosshair, CrosshairStyle};
 
 use crate::dto::CrosshairDto;
 
+/// Prefixo da versão 1 do código. Também é o que continua sendo gerado
+/// para toda mira que um Mirax antigo entende por inteiro.
 const PREFIX: &str = "MRX1-";
+/// Versão 2: mesma carga JSON, mas marca miras que usam recursos novos
+/// (estilos `segmented`/`scatter` ou pulso). Um Mirax sem esses recursos
+/// recusa o código com uma mensagem clara, em vez de mostrar em silêncio
+/// uma cruz no lugar da mira partilhada.
+const PREFIX_V2: &str = "MRX2-";
 /// Prefixo dos códigos gerados quando o projeto se chamava "Retícula".
 /// Continua aceito na importação para não invalidar códigos já partilhados.
 const LEGACY_PREFIX: &str = "RET1-";
 
-/// Código de partilha: `MRX1-` + JSON em base64 (URL-safe).
-/// Na importação também aceita o prefixo legado `RET1-`.
+/// A mira depende de algo que o formato da versão 1 não conhece?
+fn needs_v2(c: &Crosshair) -> bool {
+    matches!(c.style, CrosshairStyle::Segmented | CrosshairStyle::Scatter) || c.pulse.enabled
+}
+
+/// Código de partilha: prefixo + JSON em base64 (URL-safe).
+///
+/// - `MRX1-`: miras que só usam recursos da versão 1. Idêntico ao formato
+///   antigo (os campos novos vão no JSON, mas versões antigas os ignoram).
+/// - `MRX2-`: miras com estilo segmentado/dispersão ou pulso ligado.
+///
+/// A importação aceita `MRX1-`, `MRX2-` e o legado `RET1-`; campos ausentes
+/// (códigos antigos) recebem o valor padrão.
 /// O caminho de imagem não é exportado (é local de cada máquina).
 pub struct Base64ShareCodec;
 
@@ -19,13 +37,19 @@ impl ShareCodec for Base64ShareCodec {
         let mut dto = CrosshairDto::from(crosshair);
         dto.image_path = None;
         let json = serde_json::to_vec(&dto).expect("DTO sempre serializa");
-        format!("{PREFIX}{}", URL_SAFE_NO_PAD.encode(json))
+        let prefix = if needs_v2(crosshair) {
+            PREFIX_V2
+        } else {
+            PREFIX
+        };
+        format!("{prefix}{}", URL_SAFE_NO_PAD.encode(json))
     }
 
     fn decode(&self, code: &str) -> Result<Crosshair, PortError> {
         let code = code.trim();
         let payload = code
             .strip_prefix(PREFIX)
+            .or_else(|| code.strip_prefix(PREFIX_V2))
             .or_else(|| code.strip_prefix(LEGACY_PREFIX))
             .ok_or_else(|| PortError::Format(format!("o código deve começar com {PREFIX}")))?;
         let bytes = URL_SAFE_NO_PAD
@@ -40,7 +64,7 @@ impl ShareCodec for Base64ShareCodec {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mirax_domain::CrosshairStyle;
+    use mirax_domain::Pulse;
 
     #[test]
     fn roundtrip() {
@@ -77,10 +101,81 @@ mod tests {
     }
 
     #[test]
+    fn old_shapes_keep_the_v1_prefix() {
+        let c = Crosshair {
+            style: CrosshairStyle::Circle,
+            ..Default::default()
+        };
+        assert!(Base64ShareCodec.encode(&c).starts_with(PREFIX));
+    }
+
+    #[test]
+    fn new_features_use_the_v2_prefix_and_roundtrip() {
+        let segmented = Crosshair {
+            style: CrosshairStyle::Segmented,
+            count: 7,
+            segment_gap: 12.0,
+            ..Default::default()
+        };
+        let scatter = Crosshair {
+            style: CrosshairStyle::Scatter,
+            count: 5,
+            ..Default::default()
+        };
+        let pulsing = Crosshair {
+            pulse: Pulse {
+                enabled: true,
+                period: 2.5,
+                amplitude: 4.0,
+            },
+            ..Default::default()
+        };
+        for c in [segmented, scatter, pulsing] {
+            let code = Base64ShareCodec.encode(&c);
+            assert!(code.starts_with(PREFIX_V2), "{code}");
+            assert_eq!(Base64ShareCodec.decode(&code).unwrap(), c);
+        }
+    }
+
+    #[test]
+    fn decodes_a_code_made_before_the_new_fields_existed() {
+        // JSON de um MRX1 gerado pela versão 0.1.4 (sem count/segment_gap/pulse).
+        let json = r##"{"style":"chevron","color":"#00FFFF","opacity":1.0,"thickness":2.0,"length":6.0,"gap":3.0,"dot_size":3.0,"radius":10.0,"center_dot":false,"outline":{"enabled":true,"thickness":1.0,"color":"#000000"},"rotation":12.0,"scale":1.0,"offset_x":0,"offset_y":0,"arms":{"top":true,"bottom":true,"left":true,"right":true},"antialias":false}"##;
+        let code = format!("{PREFIX}{}", URL_SAFE_NO_PAD.encode(json));
+        let c = Base64ShareCodec.decode(&code).unwrap();
+        assert_eq!(c.style, CrosshairStyle::Chevron);
+        assert_eq!(c.rotation, 12.0);
+        assert_eq!(c.count, Crosshair::default().count);
+        assert_eq!(c.pulse, Pulse::default());
+    }
+
+    #[test]
+    fn v1_code_with_new_style_is_still_accepted() {
+        let c = Crosshair {
+            style: CrosshairStyle::Scatter,
+            ..Default::default()
+        };
+        let code = Base64ShareCodec.encode(&c);
+        let as_v1 = format!("{PREFIX}{}", &code[PREFIX_V2.len()..]);
+        assert_eq!(Base64ShareCodec.decode(&as_v1).unwrap(), c);
+    }
+
+    #[test]
+    fn out_of_range_new_fields_are_sanitized() {
+        let json = r#"{"style":"segmented","count":500,"segment_gap":1e9,"pulse":{"enabled":true,"period":0,"amplitude":-5}}"#;
+        let code = format!("{PREFIX_V2}{}", URL_SAFE_NO_PAD.encode(json));
+        let c = Base64ShareCodec.decode(&code).unwrap();
+        assert_eq!(c.count, 12);
+        assert_eq!(c.segment_gap, 60.0);
+        assert!(c.pulse.period >= 0.4 && c.pulse.amplitude >= 0.5);
+    }
+
+    #[test]
     fn rejects_garbage() {
         assert!(Base64ShareCodec.decode("abc").is_err());
         assert!(Base64ShareCodec.decode("MRX1-@@@").is_err());
         assert!(Base64ShareCodec.decode("RET1-@@@").is_err());
+        assert!(Base64ShareCodec.decode("MRX2-@@@").is_err());
         assert!(Base64ShareCodec.decode("XYZ1-e30").is_err());
     }
 }

@@ -3,7 +3,7 @@
 //! campos ausentes recebem o valor padrão (`#[serde(default)]`).
 
 use mirax_domain::{
-    AppState, Arms, Crosshair, CrosshairStyle, Offset, Outline, OverlayState, Preset, Rgb,
+    AppState, Arms, Crosshair, CrosshairStyle, Offset, Outline, OverlayState, Preset, Pulse, Rgb,
 };
 use serde::{Deserialize, Serialize};
 
@@ -28,6 +28,40 @@ pub struct ArmsDto {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
+pub struct PulseDto {
+    pub enabled: bool,
+    pub period: f32,
+    pub amplitude: f32,
+}
+
+impl Default for PulseDto {
+    fn default() -> Self {
+        (&Pulse::default()).into()
+    }
+}
+
+impl From<&Pulse> for PulseDto {
+    fn from(p: &Pulse) -> Self {
+        Self {
+            enabled: p.enabled,
+            period: p.period,
+            amplitude: p.amplitude,
+        }
+    }
+}
+
+impl From<PulseDto> for Pulse {
+    fn from(d: PulseDto) -> Self {
+        Self {
+            enabled: d.enabled,
+            period: d.period,
+            amplitude: d.amplitude,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct CrosshairDto {
     pub style: String,
     pub color: String,
@@ -37,6 +71,9 @@ pub struct CrosshairDto {
     pub gap: f32,
     pub dot_size: f32,
     pub radius: f32,
+    pub count: u32,
+    pub segment_gap: f32,
+    pub pulse: PulseDto,
     pub center_dot: bool,
     pub outline: OutlineDto,
     pub rotation: f32,
@@ -78,6 +115,9 @@ impl From<&Crosshair> for CrosshairDto {
             gap: c.gap,
             dot_size: c.dot_size,
             radius: c.radius,
+            count: c.count,
+            segment_gap: c.segment_gap,
+            pulse: (&c.pulse).into(),
             center_dot: c.center_dot,
             outline: OutlineDto {
                 enabled: c.outline.enabled,
@@ -112,6 +152,9 @@ impl From<CrosshairDto> for Crosshair {
             gap: d.gap,
             dot_size: d.dot_size,
             radius: d.radius,
+            count: d.count,
+            segment_gap: d.segment_gap,
+            pulse: d.pulse.into(),
             center_dot: d.center_dot,
             outline: Outline {
                 enabled: d.outline.enabled,

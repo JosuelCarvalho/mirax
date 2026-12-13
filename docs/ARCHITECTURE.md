@@ -70,7 +70,7 @@ Cada caso de uso é uma `struct` com uma única razão para mudar
 | `EditCrosshair`     | ler e gravar a mira ativa (`current`, `commit`, `apply`) | `StateRepository`               |
 | `ToggleVisibility`  | mostrar/ocultar/alternar (`execute(Visibility)`)     | `StateRepository`                   |
 | `ManagePresets`     | listar, salvar e apagar presets                      | `PresetRepository`                  |
-| `ShareCrosshair`    | exportar/importar códigos `MRX1-…`                   | `ShareCodec`                        |
+| `ShareCrosshair`    | exportar/importar códigos `MRX1-…`/`MRX2-…`                 | `ShareCodec`                        |
 | `ControlOverlay`    | iniciar/parar o overlay e o autostart                | `OverlayProcess`, `Autostart`       |
 | `OpenEditor`        | abrir o editor (instância única, pela bandeja)       | `EditorLauncher`                    |
 
@@ -372,7 +372,7 @@ Regras:
 
 - `style` usa o identificador estável de `CrosshairStyle::id()`:
   `cross`, `t`, `x`, `dot`, `circle`, `chevron`, `triangle`, `square`,
-  `diamond`, `brackets`, `image`.
+  `diamond`, `brackets`, `segmented`, `scatter`, `image`.
 - Cores em `#rrggbb`.
 - `image_path` só aparece quando definido (estilo `image`).
 - **Campos ausentes recebem o valor padrão** (`#[serde(default)]`), então um
@@ -391,8 +391,11 @@ Regras:
 }
 ```
 
-**Código de partilha**: `MRX1-` + `CrosshairDto` em JSON codificado em Base64
-URL-safe sem padding. O `image_path` nunca é exportado (é um caminho local).
+**Código de partilha**: `MRX1-` (ou `MRX2-`, ver abaixo) + `CrosshairDto` em
+JSON codificado em Base64 URL-safe sem padding. O código sai como `MRX2-`
+só quando a mira usa algo que a versão 1 não conhece (estilos `segmented` /
+`scatter` ou pulso ligado); as demais continuam `MRX1-`, legíveis por
+qualquer versão. A importação aceita `MRX1-`, `MRX2-` e `RET1-`. O `image_path` nunca é exportado (é um caminho local).
 Na importação também é aceito o prefixo legado `RET1-` (códigos gerados quando
 o projeto se chamava "Retícula"); o conteúdo é o mesmo.
 

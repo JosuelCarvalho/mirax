@@ -19,6 +19,8 @@ pub enum Shape {
     Rect { x: f32, y: f32, w: f32, h: f32 },
     /// Círculo preenchido centrado na origem.
     Disc { radius: f32 },
+    /// Círculo preenchido com centro em `(x, y)`.
+    DiscAt { x: f32, y: f32, radius: f32 },
     /// Circunferência (traço) centrada na origem.
     Ring { radius: f32 },
     /// Linha poligonal (traço).
@@ -28,7 +30,10 @@ pub enum Shape {
 impl Shape {
     /// `true` = preenchido; `false` = traço com a espessura da mira.
     pub fn is_filled(&self) -> bool {
-        matches!(self, Self::Rect { .. } | Self::Disc { .. })
+        matches!(
+            self,
+            Self::Rect { .. } | Self::Disc { .. } | Self::DiscAt { .. }
+        )
     }
 
     /// Maior distância de um ponto da forma até a origem.
@@ -39,6 +44,7 @@ impl Shape {
                 let fy = y.abs().max((y + h).abs());
                 (fx * fx + fy * fy).sqrt()
             }
+            Self::DiscAt { x, y, radius } => (x * x + y * y).sqrt() + radius,
             Self::Disc { radius } | Self::Ring { radius } => *radius,
             Self::Polyline { points, .. } => points
                 .iter()

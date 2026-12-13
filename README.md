@@ -26,8 +26,12 @@ Os dois conversam apenas por um arquivo: `~/.config/mirax/state.json`.
 
 ## Funcionalidades
 
-- **11 estilos**: cruz clássica, T, X, ponto, círculo, chevron (^), triângulo,
-  quadrado, losango, colchetes e imagem PNG personalizada.
+- **13 estilos**: cruz clássica, T, X, ponto, círculo, chevron (^), triângulo,
+  quadrado, losango, colchetes, **círculo segmentado** (2 a 12 arcos com
+  espaço angular), **pontos de dispersão** (2 a 12 pontos em círculo) e imagem
+  PNG personalizada.
+- **Pulso** opcional: a mira "respira" (expande e contrai suavemente) com
+  período e amplitude ajustáveis; sem ele, o overlay não redesenha nada.
 - Ajuste fino de **espessura, comprimento, espaçamento (gap), raio, tamanho do ponto**.
 - **Ponto central** opcional, **contorno** (outline) com cor e espessura próprias.
 - **Cor** livre e **opacidade**.
@@ -36,7 +40,7 @@ Os dois conversam apenas por um arquivo: `~/.config/mirax/state.json`.
 - Ligar/desligar cada **braço** da cruz individualmente.
 - **Suavização** (antialias) opcional; sem ela as linhas ficam nítidas no pixel.
 - **Presets** embutidos + presets do usuário.
-- **Códigos de partilha** (`MRX1-…`; códigos antigos `RET1-…` continuam aceitos) para trocar miras com amigos.
+- **Códigos de partilha** (`MRX1-…`, ou `MRX2-…` para miras com os estilos novos ou pulso; códigos antigos `RET1-…` continuam aceitos) para trocar miras com amigos.
 - Mostrar/ocultar por **atalho de teclado** (`mirax toggle`).
 - **Prévia ao vivo** sobre fundos de teste: **Cena** (cenário de jogo tático),
   **Minhas capturas** (suas capturas do CS2 feitas com F12 na Steam, ou

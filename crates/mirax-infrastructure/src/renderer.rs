@@ -10,7 +10,7 @@ use std::{
 };
 
 use mirax_application::{CrosshairRenderer, RenderedImage};
-use mirax_domain::{Crosshair, CrosshairStyle, Geometry, Offset, Rgb, Shape};
+use mirax_domain::{pulse, Crosshair, CrosshairStyle, Geometry, Offset, Rgb, Shape};
 use tiny_skia::{
     FillRule, FilterQuality, LineCap, LineJoin, Paint, Path as SkPath, PathBuilder, Pixmap,
     PixmapPaint, Rect, Stroke, Transform,
@@ -101,9 +101,17 @@ impl TinySkiaRenderer {
         into_image(out)
     }
 
-    fn render_shapes(&self, c: &Crosshair) -> RenderedImage {
-        let geometry = Geometry::build(c);
-        let size = image_size(geometry.extent, c.offset);
+    fn render_shapes(&self, c: &Crosshair, expansion: f32) -> RenderedImage {
+        let expansion = if expansion.is_finite() {
+            expansion.max(0.0)
+        } else {
+            0.0
+        };
+        let geometry = Geometry::build_expanded(c, expansion);
+        // Tamanho fixo para toda a animação: cobre a expansão máxima.
+        let max = expansion.max(pulse::max_expansion_px(c));
+        let extent = Geometry::build_expanded(c, max).extent;
+        let size = image_size(extent, c.offset);
         let Some(mut layer) = Pixmap::new(size, size) else {
             return RenderedImage::empty(MIN_SIZE);
         };
@@ -170,9 +178,13 @@ impl Default for TinySkiaRenderer {
 
 impl CrosshairRenderer for TinySkiaRenderer {
     fn render(&self, crosshair: &Crosshair) -> RenderedImage {
+        self.render_expanded(crosshair, 0.0)
+    }
+
+    fn render_expanded(&self, crosshair: &Crosshair, expansion_px: f32) -> RenderedImage {
         match crosshair.style {
             CrosshairStyle::Image => self.render_image(crosshair),
-            _ => self.render_shapes(crosshair),
+            _ => self.render_shapes(crosshair, expansion_px),
         }
     }
 }
@@ -225,6 +237,7 @@ fn to_path(shape: &Shape) -> Option<SkPath> {
         Shape::Disc { radius } | Shape::Ring { radius } => {
             PathBuilder::from_circle(0.0, 0.0, *radius)
         }
+        Shape::DiscAt { x, y, radius } => PathBuilder::from_circle(*x, *y, *radius),
         Shape::Polyline { points, closed } => {
             let (first, rest) = points.split_first()?;
             let mut pb = PathBuilder::new();
@@ -447,7 +460,10 @@ mod tests {
             let c = p.crosshair;
             let rect_based = matches!(
                 c.style,
-                CrosshairStyle::Cross | CrosshairStyle::T | CrosshairStyle::Dot
+                CrosshairStyle::Cross
+                    | CrosshairStyle::T
+                    | CrosshairStyle::Dot
+                    | CrosshairStyle::Scatter
             );
             if rect_based && !c.antialias {
                 for scale in [1.0, 1.125, 1.3, 2.0, 2.7] {
@@ -455,6 +471,116 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn scatter_without_antialias_is_pixel_symmetric_at_fractional_scales() {
+        for scale in [1.0, 1.125, 1.3, 2.7] {
+            for count in [2, 4, 6, 8] {
+                for dot_size in [1.0, 2.0, 3.0] {
+                    let c = Crosshair {
+                        style: CrosshairStyle::Scatter,
+                        count,
+                        dot_size,
+                        radius: 9.0,
+                        scale,
+                        center_dot: true,
+                        antialias: false,
+                        ..Default::default()
+                    };
+                    assert_symmetric(&c, &format!("{c:?}"));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn segmented_and_scatter_respect_antialias() {
+        let r = TinySkiaRenderer::new();
+        let partial = |img: &RenderedImage| {
+            let (px, _) = img.rgba.as_chunks::<4>();
+            px.iter().any(|p| p[3] != 0 && p[3] != 255)
+        };
+        for style in [CrosshairStyle::Segmented, CrosshairStyle::Scatter] {
+            let base = Crosshair {
+                style,
+                radius: 12.0,
+                dot_size: 5.0,
+                outline: Outline {
+                    enabled: false,
+                    ..Crosshair::default().outline
+                },
+                ..Default::default()
+            };
+            let hard = r.render(&Crosshair {
+                antialias: false,
+                ..base.clone()
+            });
+            let soft = r.render(&Crosshair {
+                antialias: true,
+                ..base
+            });
+            assert!(!partial(&hard), "{style:?}: sem suavização há alfa parcial");
+            assert!(
+                partial(&soft),
+                "{style:?}: com suavização falta alfa parcial"
+            );
+        }
+    }
+
+    #[test]
+    fn segmented_is_left_right_symmetric() {
+        // Com suavização, o ruído de ponto flutuante pode mudar a cobertura
+        // de um pixel de borda em alguns níveis; mais que isso é assimetria.
+        for n in [2, 4, 6, 12] {
+            let img = TinySkiaRenderer::new().render(&Crosshair {
+                style: CrosshairStyle::Segmented,
+                count: n,
+                radius: 14.0,
+                antialias: true,
+                ..Default::default()
+            });
+            let w = img.width;
+            for y in 0..w {
+                for x in 0..w {
+                    let (a, b) = (pixel(&img, x, y), pixel(&img, w - 1 - x, y));
+                    for k in 0..4 {
+                        assert!(
+                            a[k].abs_diff(b[k]) <= 32,
+                            "segmentado {n}: ({x}, {y}) {a:?} vs {b:?}"
+                        );
+                    }
+                }
+            }
+            assert!(max_alpha(&img) > 0);
+        }
+    }
+
+    #[test]
+    fn expansion_keeps_the_image_size_and_moves_pixels() {
+        let r = TinySkiaRenderer::new();
+        let c = Crosshair {
+            pulse: mirax_domain::Pulse {
+                enabled: true,
+                period: 2.0,
+                amplitude: 6.0,
+            },
+            ..Default::default()
+        };
+        let rest = r.render(&c);
+        let wide = r.render_expanded(&c, 6.0);
+        assert_eq!((rest.width, rest.height), (wide.width, wide.height));
+        assert_ne!(rest.rgba, wide.rgba);
+        let row = rest.height / 2;
+        let center = rest.width / 2;
+        // Em repouso o braço direito começa em gap (3); expandido, em 9.
+        assert!(alpha_at(&rest, center + 4, row) > 0);
+        assert_eq!(alpha_at(&wide, center + 4, row), 0);
+        assert!(alpha_at(&wide, center + 10, row) > 0);
+        // Sem expansão é igual ao render normal.
+        assert_eq!(r.render_expanded(&c, 0.0), rest);
+        // Valores inválidos não quebram.
+        assert_eq!(r.render_expanded(&c, f32::NAN), rest);
     }
 
     #[test]

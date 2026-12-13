@@ -9,7 +9,7 @@ use eframe::egui::{
     self, pos2, vec2, Color32, ColorImage, Rect, TextureHandle, TextureOptions, Ui,
 };
 use mirax_application::CrosshairRenderer;
-use mirax_domain::{Arms, Crosshair, CrosshairStyle, Offset};
+use mirax_domain::{Arms, Crosshair, CrosshairStyle, Offset, Pulse};
 
 pub struct Thumbnails {
     renderer: Arc<dyn CrosshairRenderer>,
@@ -41,8 +41,19 @@ impl Thumbnails {
             thickness: 2.0,
             length: 7.0,
             gap: 3.0,
-            dot_size: 5.0,
+            dot_size: if style == CrosshairStyle::Scatter {
+                3.0
+            } else {
+                5.0
+            },
             radius: 9.0,
+            count: if style == CrosshairStyle::Scatter {
+                6
+            } else {
+                4
+            },
+            segment_gap: 24.0,
+            pulse: Pulse::default(),
             center_dot: false,
             outline: current.outline,
             rotation: 0.0,

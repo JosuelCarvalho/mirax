@@ -4,6 +4,32 @@ Todas as mudanças relevantes do Mirax são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+### Adicionado
+
+- **Círculo segmentado**: anel dividido em 2 a 12 arcos, com espaço angular
+  ajustável entre eles; a rotação da mira funciona como ângulo inicial.
+- **Pontos de dispersão**: 2 a 12 pontos em círculo de raio ajustável em
+  volta do centro, com tamanho do ponto e ponto central opcional. Sem
+  suavização, as posições caem em pixels inteiros e a mira fica simétrica
+  mesmo com escala fracionária.
+- **Pulso**: efeito opcional de "respiração" (a mira expande e contrai
+  suavemente) com período e amplitude ajustáveis, em todos os estilos exceto
+  ponto e imagem. A prévia do editor mostra o movimento ao vivo. O overlay só
+  redesenha em intervalos curtos enquanto o pulso está ligado e visível; sem
+  ele, nada muda no consumo.
+- Quatro presets embutidos com as formas novas: Anel segmentado, Anel
+  pulsante, Quatro pontos e Dispersão hexagonal.
+
+### Alterado
+
+- **Códigos de partilha**: miras com os estilos novos ou com pulso ligado
+  saem com o prefixo `MRX2-`; todas as outras continuam `MRX1-`, iguais às de
+  antes. A importação aceita `MRX1-`, `MRX2-` e `RET1-`. Versões antigas do
+  Mirax recusam `MRX2-` com uma mensagem clara; o `state.json` antigo segue
+  válido (campos novos assumem o padrão).
+
 ## [0.1.4] - 2026-12-09
 
 ### Adicionado

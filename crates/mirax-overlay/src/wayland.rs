@@ -69,9 +69,12 @@ impl std::error::Error for WaylandError {}
 
 /// Abre a superfície de overlay e roda o laço até ser fechado ou até
 /// `tick` devolver [`Tick::Quit`].
+///
+/// `tick` devolve também quanto esperar até a próxima chamada: o intervalo
+/// de verificação normal, ou o da animação enquanto há pulso.
 pub fn run<F>(initial: Frame, poll_interval: Duration, mut tick: F) -> Result<(), WaylandError>
 where
-    F: FnMut() -> Tick + 'static,
+    F: FnMut() -> (Tick, Duration) + 'static,
 {
     let initial = initial.non_empty();
     let conn = Connection::connect_to_env().map_err(|e| WaylandError::Connect(e.to_string()))?;
@@ -122,13 +125,14 @@ where
         .insert_source(
             Timer::from_duration(poll_interval),
             move |_deadline, _, app| {
-                match tick() {
+                let (action, next) = tick();
+                match action {
                     Tick::Idle => {}
                     Tick::Redraw(frame) => app.present(frame),
                     Tick::Quit => app.exit = true,
                 }
                 app.ensure_on_output();
-                TimeoutAction::ToDuration(poll_interval)
+                TimeoutAction::ToDuration(next)
             },
         )
         .map_err(|e| WaylandError::Setup(e.error.to_string()))?;
