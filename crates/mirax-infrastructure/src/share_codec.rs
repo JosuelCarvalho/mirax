@@ -85,6 +85,21 @@ impl ShareCodec for Base64ShareCodec {
                 "cor inválida: use o formato #rrggbb".into(),
             ));
         }
+        // Idem para o estilo: valor desconhecido viraria cruz sem aviso.
+        if let Some(style) = object.get("style") {
+            let known = style
+                .as_str()
+                .is_some_and(|s| CrosshairStyle::from_id(s).is_some());
+            if !known {
+                let shown = style
+                    .as_str()
+                    .map_or_else(|| style.to_string(), str::to_owned);
+                return Err(PortError::Format(format!(
+                    "estilo desconhecido: {shown}; este código pode ser de uma versão \
+                     mais nova do Mirax"
+                )));
+            }
+        }
         let dto: CrosshairDto = serde_json::from_value(value)
             .map_err(|e| PortError::Format(format!("código inválido: {e}")))?;
         Ok(dto.into())
@@ -120,6 +135,23 @@ mod tests {
         assert!(err.contains("código corrompido"), "{err}");
         let err = Base64ShareCodec.decode("RET1-abc").unwrap_err().to_string();
         assert!(err.contains("corrompido"), "{err}");
+    }
+
+    #[test]
+    fn rejects_unknown_style_but_accepts_known_and_missing() {
+        for json in [r#"{"style":"segmented_circle"}"#, r#"{"style":7}"#] {
+            let err = Base64ShareCodec
+                .decode(&code_for("MRX2-", json))
+                .unwrap_err()
+                .to_string();
+            assert!(err.contains("estilo desconhecido"), "{json}: {err}");
+            assert!(err.contains("versão mais nova"), "{err}");
+        }
+        let ok = Base64ShareCodec
+            .decode(&code_for("MRX2-", r#"{"style":"segmented"}"#))
+            .unwrap();
+        assert_eq!(ok.style, CrosshairStyle::Segmented);
+        assert!(Base64ShareCodec.decode(&code_for("MRX2-", "{}")).is_ok());
     }
 
     #[test]

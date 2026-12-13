@@ -92,7 +92,7 @@ impl From<ReportDto> for HotkeyReport {
 impl HotkeyReportRepository for JsonHotkeyReportRepository {
     fn load(&self) -> Result<Option<HotkeyReport>, PortError> {
         match std::fs::read(&self.path) {
-            Ok(bytes) => serde_json::from_slice::<ReportDto>(&bytes)
+            Ok(bytes) => serde_json::from_slice::<ReportDto>(crate::atomic::strip_bom(&bytes))
                 .map(|d| Some(d.into()))
                 .map_err(|e| PortError::Format(e.to_string())),
             Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
@@ -143,5 +143,14 @@ mod tests {
         h.apply(&Shortcuts::default());
         assert!(h.drain_triggered().is_empty());
         assert_eq!(h.report(), HotkeyReport::unavailable("x"));
+    }
+
+    #[test]
+    fn loads_with_and_without_utf8_bom() {
+        let r = repo("hk-bom");
+        r.save(&HotkeyReport::active()).unwrap();
+        let json = std::fs::read_to_string(&r.path).unwrap();
+        std::fs::write(&r.path, format!("\u{feff}{json}")).unwrap();
+        assert_eq!(r.load().unwrap(), Some(HotkeyReport::active()));
     }
 }

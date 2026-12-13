@@ -104,6 +104,19 @@ e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ### Corrigido
 
+- **BOM UTF-8 em arquivos de configuração**: `state.json`, `presets.json`,
+  `updates.json` e o relatório de atalhos com BOM (gravado pelo PowerShell 5.1
+  e por editores do Windows) eram rejeitados com "expected value at line 1
+  column 1" e o overlay ignorava a edição. O BOM agora é removido antes de ler.
+- **Perfis por jogo com apps UWP no Windows** (Calculadora, Configurações…): a
+  janela em foco aparecia como `ApplicationFrameHost.exe`. Agora, nesse caso, o
+  Mirax usa o processo real do app (dono da janela filha `CoreWindow`); se não
+  o encontrar, mantém o comportamento anterior.
+- **Código MRX com estilo desconhecido** (ex.: `segmented_circle`) virava cruz
+  em silêncio e "importava com sucesso". Códigos externos agora são recusados
+  com "estilo desconhecido: …; este código pode ser de uma versão mais nova do
+  Mirax". O `state.json` do próprio usuário continua tolerante.
+- Capturar a janela em foco ignora também `mirax-overlay.exe`.
 - Importação: códigos cujo conteúdo não é um objeto (`[]`, `null`, números,
   texto) e códigos com cor ilegível (`"color":"zzz"`) agora são recusados com
   "código inválido" / "cor inválida", em vez de virarem a mira padrão sem

@@ -20,7 +20,7 @@ impl JsonStateRepository {
 impl StateRepository for JsonStateRepository {
     fn load(&self) -> Result<AppState, PortError> {
         match std::fs::read(&self.path) {
-            Ok(bytes) => serde_json::from_slice::<StateDto>(&bytes)
+            Ok(bytes) => serde_json::from_slice::<StateDto>(atomic::strip_bom(&bytes))
                 .map(AppState::from)
                 .map_err(|e| {
                     PortError::Format(format!(
@@ -225,5 +225,27 @@ mod tests {
         let s = JsonStateRepository::new(path).load().unwrap();
         assert!(!s.profiles.enabled);
         assert_eq!(s.profiles.rules.len(), 1);
+    }
+
+    #[test]
+    fn loads_with_and_without_utf8_bom() {
+        let json = r#"{"version":1,"crosshair":{"style":"dot"}}"#;
+        for (name, bom) in [("bom-sem", ""), ("bom-com", "\u{feff}")] {
+            let path = temp_file(name);
+            std::fs::write(&path, format!("{bom}{json}")).unwrap();
+            let s = JsonStateRepository::new(path).load().unwrap();
+            assert_eq!(s.crosshair.style, CrosshairStyle::Dot, "{name}");
+        }
+    }
+
+    #[test]
+    fn unknown_style_in_user_state_is_tolerated() {
+        let path = temp_file("estilo-desconhecido");
+        std::fs::write(
+            &path,
+            r#"{"version":1,"crosshair":{"style":"segmented_circle"}}"#,
+        )
+        .unwrap();
+        assert!(JsonStateRepository::new(path).load().is_ok());
     }
 }

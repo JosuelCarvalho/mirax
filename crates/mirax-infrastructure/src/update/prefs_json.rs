@@ -97,7 +97,9 @@ impl UpdatePrefsRepository for JsonUpdatePrefsRepository {
     fn load(&self) -> Result<UpdatePrefs, PortError> {
         let dto: PrefsDto = match std::fs::read(&self.path) {
             // Arquivo corrompido não deve travar o app: volta ao padrão.
-            Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_default(),
+            Ok(bytes) => {
+                serde_json::from_slice(crate::atomic::strip_bom(&bytes)).unwrap_or_default()
+            }
             Err(e) if e.kind() == ErrorKind::NotFound => PrefsDto::default(),
             Err(e) => return Err(PortError::Io(e.to_string())),
         };
@@ -158,5 +160,15 @@ mod tests {
         };
         r.save(&prefs).unwrap();
         assert_eq!(r.load().unwrap(), prefs);
+    }
+
+    #[test]
+    fn loads_with_and_without_utf8_bom() {
+        for (name, bom) in [("sem", ""), ("com", "\u{feff}")] {
+            let r = repo(&format!("prefs-bom-{name}"));
+            fs::create_dir_all(r.path.parent().unwrap()).unwrap();
+            fs::write(&r.path, format!("{bom}{{\"auto_check\":false}}")).unwrap();
+            assert!(!r.load().unwrap().auto_check, "{name}");
+        }
     }
 }

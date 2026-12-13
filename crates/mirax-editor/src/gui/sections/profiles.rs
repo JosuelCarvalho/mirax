@@ -16,7 +16,7 @@ use crate::gui::{theme, toast::Toasts, widgets};
 const CAPTURE_WINDOW: Duration = Duration::from_secs(8);
 const CAPTURE_POLL: Duration = Duration::from_millis(250);
 /// Janelas do próprio Mirax não servem de regra.
-const OWN_IDS: [&str; 3] = ["mirax", "mirax.exe", "mirax-overlay"];
+const OWN_IDS: [&str; 4] = ["mirax", "mirax.exe", "mirax-overlay", "mirax-overlay.exe"];
 
 pub struct ProfilesSection {
     windows: Arc<dyn ActiveWindowSource>,

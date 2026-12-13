@@ -56,7 +56,9 @@ Os dois conversam apenas por um arquivo: `~/.config/mirax/state.json`.
   Linux; aceita `*`) a um preset e a mira troca sozinha quando a janela vira
   o foco, voltando à mira atual ao sair. No Linux exige compositor que
   informe a lista de janelas (COSMIC, Sway, Hyprland); no GNOME e no KDE o
-  editor avisa que o recurso não está disponível.
+  editor avisa que o recurso não está disponível. No Windows, apps UWP
+  (Calculadora etc.) são identificados pelo processo real, não pelo
+  `ApplicationFrameHost.exe`.
 - **Iniciar com a sessão** (autostart XDG).
 - Overlay **click-through**: o mouse atravessa a mira.
 - **Ícone na bandeja** (área de status do COSMIC): feche o editor e a mira

@@ -20,9 +20,8 @@ impl JsonPresetRepository {
 
     fn read(&self) -> Result<PresetsDto, PortError> {
         match std::fs::read(&self.path) {
-            Ok(bytes) => {
-                serde_json::from_slice(&bytes).map_err(|e| PortError::Format(e.to_string()))
-            }
+            Ok(bytes) => serde_json::from_slice(atomic::strip_bom(&bytes))
+                .map_err(|e| PortError::Format(e.to_string())),
             Err(e) if e.kind() == ErrorKind::NotFound => Ok(PresetsDto::default()),
             Err(e) => Err(PortError::Io(e.to_string())),
         }
@@ -80,5 +79,20 @@ mod tests {
         repo.delete("a").unwrap();
         assert!(repo.list().unwrap().is_empty());
         assert!(repo.delete("a").is_err());
+    }
+
+    #[test]
+    fn lists_with_and_without_utf8_bom() {
+        for (name, bom) in [("sem", ""), ("com", "\u{feff}")] {
+            let dir = std::env::temp_dir()
+                .join(format!("mirax-presets-bom-{name}-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let path = dir.join("presets.json");
+            std::fs::write(&path, format!("{bom}{{\"version\":1,\"presets\":[]}}")).unwrap();
+            assert!(
+                JsonPresetRepository::new(path).list().unwrap().is_empty(),
+                "{name}"
+            );
+        }
     }
 }

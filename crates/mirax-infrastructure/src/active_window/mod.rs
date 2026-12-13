@@ -14,6 +14,8 @@
 mod cosmic_protocol;
 #[cfg(target_os = "linux")]
 mod tracker;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod uwp;
 #[cfg(target_os = "linux")]
 mod wayland;
 #[cfg(windows)]
