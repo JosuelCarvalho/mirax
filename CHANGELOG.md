@@ -4,6 +4,17 @@ Todas as mudanças relevantes do Mirax são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+### Adicionado
+
+- **Importar o código de mira do CS2**: o campo "Importar" da seção Partilhar
+  (e `mirax import`) agora aceita o código do jogo (`CS…`, e o formato antigo
+  `CSGO-…`), além de `MRX1-…`. A mira é convertida para 1080p como na aba CS2
+  Pros; estilos dinâmicos, círculo e quadrado viram cruz estática (ou T), o
+  estilo "apenas ponto" vira Ponto, e recuo e divisão dinâmica são ignorados.
+  Código com erro de digitação é recusado pela soma de verificação.
+
 ## [0.1.4] - 2026-12-09
 
 ### Adicionado

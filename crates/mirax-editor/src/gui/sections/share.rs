@@ -28,7 +28,7 @@ impl ShareSection {
         widgets::page_header(
             ui,
             "Partilhar",
-            "Envie sua mira como um código curto ou aplique o código de outra pessoa.",
+            "Envie sua mira como um código curto ou aplique o código de outra pessoa, inclusive o código de mira do CS2.",
         );
 
         let code = uc.export(crosshair);
@@ -60,7 +60,10 @@ impl ShareSection {
             Some("Também pela linha de comando: mirax code  ·  mirax import <CÓDIGO>"),
             |card| {
                 card.full(|ui| {
-                    ui.label(RichText::new("Cole um código recebido").color(theme::TEXT));
+                    ui.label(
+                        RichText::new("Cole um código recebido (Mirax ou código de mira do CS2)")
+                            .color(theme::TEXT),
+                    );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let can_import = !self.import_text.trim().is_empty();
                         let clicked = ui
@@ -68,7 +71,7 @@ impl ShareSection {
                             .clicked();
                         let field = ui.add(
                             egui::TextEdit::singleline(&mut self.import_text)
-                                .hint_text("Código de partilha")
+                                .hint_text("MRX1-… ou CS…")
                                 .font(egui::TextStyle::Monospace)
                                 .desired_width(f32::INFINITY)
                                 .margin(vec2(8.0, 6.0)),

@@ -37,6 +37,9 @@ Os dois conversam apenas por um arquivo: `~/.config/mirax/state.json`.
 - **Suavização** (antialias) opcional; sem ela as linhas ficam nítidas no pixel.
 - **Presets** embutidos + presets do usuário.
 - **Códigos de partilha** (`MRX1-…`; códigos antigos `RET1-…` continuam aceitos) para trocar miras com amigos.
+- **Importar o código de mira do CS2** (`CS…`, o mesmo que se cola no jogo; o formato
+  antigo `CSGO-…` também): cole no campo "Importar" da seção Partilhar ou use
+  `mirax import`. Estilos dinâmicos viram cruz estática.
 - Mostrar/ocultar por **atalho de teclado** (`mirax toggle`).
 - **Prévia ao vivo** sobre fundos de teste: **Cena** (cenário de jogo tático),
   **Minhas capturas** (suas capturas do CS2 feitas com F12 na Steam, ou

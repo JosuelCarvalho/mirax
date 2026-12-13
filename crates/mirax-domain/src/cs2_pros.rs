@@ -4,11 +4,7 @@
 
 mod data;
 
-use crate::{
-    color::Rgb,
-    crosshair::{Arms, Crosshair, Offset, Outline},
-    style::CrosshairStyle,
-};
+use crate::{crosshair::Crosshair, cs2_code::Cs2Crosshair};
 
 /// Altura de tela em que a mira convertida tem o tamanho exato do jogo.
 pub const REFERENCE_HEIGHT: f32 = 1080.0;
@@ -45,50 +41,34 @@ pub fn cs2_pros() -> &'static [Cs2ProCrosshair] {
 }
 
 impl Cs2ProCrosshair {
-    /// Converte para a mira do Mirax, com tamanho de referência 1080p.
-    ///
-    /// - Estilos estáticos e dinâmicos viram cruz estática (ou T).
-    /// - O gap do CS2 conta a partir da borda do braço perpendicular; o do
-    ///   Mirax, do centro: soma-se metade da espessura.
-    /// - Contorno "meio" (modo 2) vira contorno inteiro de 1 px; a
-    ///   transparência do contorno é ignorada.
-    pub fn to_crosshair(&self) -> Crosshair {
-        let thickness = f32::from(self.thickness);
-        let [r, g, b, a] = self.rgba;
-        let [or, og, ob, _] = self.outline_rgba;
-        Crosshair {
-            style: if self.t_style {
-                CrosshairStyle::T
-            } else {
-                CrosshairStyle::Cross
-            },
-            color: Rgb::new(r, g, b),
-            opacity: f32::from(a) / 255.0,
-            thickness,
-            length: f32::from(self.length),
-            gap: f32::from(self.gap) + thickness / 2.0,
-            dot_size: thickness,
-            center_dot: self.dot,
-            outline: Outline {
-                enabled: self.outline != 0,
-                thickness: 1.0,
-                color: Rgb::new(or, og, ob),
-            },
-            rotation: 0.0,
-            scale: REFERENCE_HEIGHT / f32::from(self.screen_height),
-            offset: Offset::default(),
-            arms: Arms::ALL,
-            antialias: false,
-            image_path: None,
-            ..Crosshair::default()
+    /// Dados do jogo equivalentes, para reaproveitar a conversão do código
+    /// de partilha. Estilos estáticos e dinâmicos viram cruz (ou T).
+    pub fn to_cs2(&self) -> Cs2Crosshair {
+        Cs2Crosshair {
+            length: self.length,
+            thickness: self.thickness,
+            gap: i16::from(self.gap),
+            outline: self.outline,
+            outline_rgba: self.outline_rgba,
+            dot: self.dot,
+            t_style: self.t_style,
+            dot_only: false,
+            rgba: self.rgba,
+            screen_height: self.screen_height,
         }
-        .sanitized()
+    }
+
+    /// Converte para a mira do Mirax, com tamanho de referência 1080p
+    /// (regras em [`Cs2Crosshair::to_crosshair`]).
+    pub fn to_crosshair(&self) -> Crosshair {
+        self.to_cs2().to_crosshair()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{color::Rgb, style::CrosshairStyle};
 
     fn pro(nick: &str) -> &'static Cs2ProCrosshair {
         cs2_pros().iter().find(|p| p.nick == nick).unwrap()
