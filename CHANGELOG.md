@@ -6,6 +6,16 @@ e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+## [0.2.0] - 2026-12-13
+
+Destaques: agora dá para importar o código de mira do CS2 direto no Mirax,
+ter uma mira diferente para cada jogo (perfis por jogo) e usar atalhos globais
+próprios para mostrar/esconder a mira e trocar de preset. A mira dinâmica
+(opcional) reage ao tiro e ao movimento só quando você está no jogo. Há novos
+estilos (círculo segmentado, pontos de dispersão) e o efeito de pulso, além de
+um visual novo, claro ou escuro. Também há várias correções e o preparo para o
+Windows, que continua em fase de teste.
+
 ### Adicionado
 
 - **Mira dinâmica só no jogo**: nova opção "Só reagir quando eu estiver no
@@ -104,7 +114,6 @@ e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ### Alterado
 
-
 - No Windows, `Win+F9` não cai mais em `Ctrl+Alt+F9` quando está ocupado: o
   editor passa a avisar que o sistema recusou a combinação.
 - **Códigos de compartilhamento**: miras com os estilos novos ou com pulso ligado
@@ -112,7 +121,6 @@ e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
   antes. A importação aceita `MRX1-`, `MRX2-`, `RET1-` e os códigos do CS2 (`CS…`, `CSGO-…`). Versões antigas do
   Mirax recusam `MRX2-` com uma mensagem clara; o `state.json` antigo segue
   válido (campos novos assumem o padrão).
-
 
 - Visual redesenhado no estilo das diretrizes da Apple: cartões
   agrupados, interruptores e controle segmentado animados, botões com
@@ -134,7 +142,6 @@ e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
   avisos com ícone. Erros ao importar código mostram o motivo real.
 
 ### Corrigido
-
 
 - **BOM UTF-8 em arquivos de configuração**: `state.json`, `presets.json`,
   `updates.json` e o relatório de atalhos com BOM (gravado pelo PowerShell 5.1
@@ -159,14 +166,12 @@ e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
   `mirax stop` sem overlay avisa "Nenhum overlay em execução" e limpa o PID e
   o `mirax-hotkeys.json` velhos. `mirax -V x` (e `--help x`) é erro de uso.
 
-
 - Ctrl+Z voltava a não fazer nada com o foco num campo de texto sem
   digitação.
 - "Restaurar padrão": o botão principal já abre com foco e Enter confirma.
 - Campo de cor hexadecimal inválido ganha borda vermelha.
 - Rodapé da barra lateral sobrepunha "Overlay" em janelas baixas.
 - Cartões "Salvar mira atual" e "Importar" ficavam esticados na vertical.
-
 
 ## [0.1.4] - 2026-12-09
 
@@ -295,7 +300,8 @@ Primeira versão pública.
   comercial e venda não são permitidos. As dependências de terceiros mantêm
   as próprias licenças.
 
-[Não lançado]: https://github.com/JosuelCarvalho/mirax/compare/v0.1.4...HEAD
+[Não lançado]: https://github.com/JosuelCarvalho/mirax/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/JosuelCarvalho/mirax/compare/v0.1.4...v0.2.0
 [0.1.4]: https://github.com/JosuelCarvalho/mirax/releases/tag/v0.1.4
 [0.1.3]: https://github.com/JosuelCarvalho/mirax/releases/tag/v0.1.3
 [0.1.2]: https://github.com/JosuelCarvalho/mirax/releases/tag/v0.1.2
