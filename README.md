@@ -13,6 +13,10 @@ Linux/Wayland e, em teste, para [Windows](#windows-em-teste). Ele desenha uma
 mira configurável no centro da tela, acima de qualquer janela — inclusive
 jogos em tela cheia — sem tocar no processo do jogo.
 
+<p align="center">
+  <img src="docs/screenshots/mira-escuro.png" alt="Editor do Mirax: formatos de mira à esquerda e a prévia da mira sobre uma cena de jogo à direita" width="720">
+</p>
+
 ## Para quem é
 
 O Mirax foi feito para duas situações:
@@ -100,7 +104,21 @@ Os dois conversam apenas por um arquivo: `~/.config/mirax/state.json`.
 
 ## Capturas de tela
 
-> _Em breve._
+<p align="center">
+  <img src="docs/screenshots/mira-escuro.png" alt="Editor do Mirax no tema escuro: seção Mira com os formatos de mira à esquerda e, à direita, a prévia com uma cruz verde sobre a cena do jogo" width="900">
+  <br><sub>Seção Mira: escolha o formato e veja a mira sobre a cena na hora (tema escuro).</sub>
+</p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/mira-claro.png" alt="Seção Mira no tema claro do editor, com a cruz verde sobre a cena"><br><sub>A mesma tela no tema claro.</sub></td>
+    <td width="50%"><img src="docs/screenshots/presets.png" alt="Lista de presets incluídos, como Clássica ciano, Anel segmentado e Quatro pontos"><br><sub>Presets incluídos, de cruzes a anéis e pontos.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/cs2-pros.png" alt="Grade de miras de jogadores profissionais de CS2, com campo de busca e filtro por time"><br><sub>CS2 Pros: miras de jogadores, com busca e filtro por time.</sub></td>
+    <td width="50%"><img src="docs/screenshots/dinamica.png" alt="Seção Mira dinâmica com intensidade, tempo de retorno e botões para simular andar e atirar na prévia"><br><sub>Mira dinâmica: abre ao atirar ou andar, com teste na prévia.</sub></td>
+  </tr>
+</table>
 
 ## Compatibilidade
 

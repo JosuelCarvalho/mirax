@@ -6,6 +6,10 @@ e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Adicionado
+
+- README ganhou capturas de tela do editor (temas escuro e claro).
+
 ## [0.2.1] - 2026-12-13
 
 Destaques: a mira dinâmica agora também aumenta o círculo e as demais formas
