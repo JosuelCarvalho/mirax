@@ -26,6 +26,10 @@
   #define OutputDir RepoDir + "\dist"
 #endif
 
+; Assinatura (opcional): package.ps1 passa /DSigned=1 e /Smirax=<comando do
+; signtool> quando há certificado (docs/WINDOWS-ASSINATURA.md). Sem isso o
+; instalador sai sem assinatura, como sempre.
+
 #define AppName "Mirax"
 #define AppId "23CA09F7-B02D-42B0-BDAD-3781C3AE4A66"
 #define AppUrl "https://github.com/JosuelCarvalho/mirax"
@@ -61,6 +65,10 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 ShowLanguageDialog=no
+#ifdef Signed
+SignTool=mirax
+SignedUninstaller=yes
+#endif
 ; Os processos do Mirax são encerrados em PrepareToInstall; o Gerenciador
 ; de Reinicialização fica de reserva para qualquer outro que segure arquivos.
 CloseApplications=force

@@ -6,7 +6,8 @@ name: Windows
 #   dist/SHA256SUMS                               (dos dois acima)
 # publicados como artefato "mirax-windows" do workflow. Nas releases quem
 # compila e publica é o job "windows" de release.yml, que repete estes passos
-# (mudou aqui, mude lá).
+# (mudou aqui, mude lá). A assinatura de código (opcional, por secrets) só
+# existe em release.yml: PRs de forks não têm acesso aos secrets.
 
 on:
   push:

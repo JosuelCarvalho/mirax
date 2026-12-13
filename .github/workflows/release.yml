@@ -154,6 +154,10 @@ jobs:
     runs-on: windows-latest
     env:
       TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      # Assinatura de código é opcional: só liga se os dois secrets existirem
+      # (docs/WINDOWS-ASSINATURA.md). A expressão vira "true"/"false" e não
+      # expõe o valor dos secrets; sem eles a CI segue sem assinar.
+      SIGN_ENABLED: ${{ secrets.WINDOWS_SIGN_PFX_BASE64 != '' && secrets.WINDOWS_SIGN_PFX_PASSWORD != '' }}
     defaults:
       run:
         shell: pwsh
@@ -222,6 +226,31 @@ jobs:
             if ($bad) { throw "$exe depende do CRT dinâmico: $($bad.Line.Trim() -join ', ')" }
           }
 
+      # Importa o .pfx no repositório do usuário do runner. O package.ps1
+      # assina pelo SHA-1 (MIRAX_SIGN_THUMBPRINT), sem a senha em linha de
+      # comando. O arquivo temporário é apagado logo em seguida.
+      - name: Certificado de assinatura (opcional)
+        if: env.SIGN_ENABLED == 'true'
+        env:
+          PFX_BASE64: ${{ secrets.WINDOWS_SIGN_PFX_BASE64 }}
+          PFX_PASSWORD: ${{ secrets.WINDOWS_SIGN_PFX_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'mirax-sign.pfx'
+          try {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_BASE64))
+            $pass = ConvertTo-SecureString $env:PFX_PASSWORD -AsPlainText -Force
+            $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $pass
+          } finally {
+            Remove-Item $pfx -Force -ErrorAction SilentlyContinue
+          }
+          "Certificado: $($cert.Subject) (válido até $($cert.NotAfter))"
+          "MIRAX_SIGN_THUMBPRINT=$($cert.Thumbprint)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Sem certificado de assinatura
+        if: env.SIGN_ENABLED != 'true'
+        run: |
+          "::notice::Secrets WINDOWS_SIGN_PFX_BASE64/WINDOWS_SIGN_PFX_PASSWORD ausentes: os pacotes do Windows saem sem assinatura."
+
       # O ISCC costuma vir na imagem windows-latest; se não, instala pelo choco.
       - name: Inno Setup
         run: |
@@ -232,6 +261,17 @@ jobs:
 
       - name: Pacotes (.zip, setup.exe, SHA256SUMS)
         run: ./packaging/windows/package.ps1 -SkipBuild
+
+      - name: Conferir assinaturas
+        if: env.SIGN_ENABLED == 'true'
+        run: |
+          $files = 'target/release/mirax.exe', 'target/release/mirax-overlay.exe',
+                   "dist/mirax-$env:VERSION-x86_64-windows-setup.exe"
+          foreach ($f in $files) {
+            $sig = Get-AuthenticodeSignature $f
+            "{0}: {1} ({2})" -f $f, $sig.Status, $sig.SignerCertificate.Subject
+            if ($sig.Status -ne 'Valid') { throw "assinatura inválida em ${f}: $($sig.StatusMessage)" }
+          }
 
       - name: Conferir pacotes
         run: |
@@ -341,7 +381,7 @@ jobs:
 
           **Portátil:** extraia \`mirax-${VERSION}-x86_64-windows.zip\` em qualquer pasta e abra \`mirax.exe\` (essa cópia não se atualiza sozinha).
 
-          Confira com o \`SHA256SUMS\` (PowerShell: \`Get-FileHash .\\mirax-${VERSION}-x86_64-windows-setup.exe\`). Os executáveis ainda não são assinados: se o SmartScreen avisar, use "Mais informações › Executar assim mesmo".
+          Confira com o \`SHA256SUMS\` (PowerShell: \`Get-FileHash .\\mirax-${VERSION}-x86_64-windows-setup.exe\`). Os executáveis podem não estar assinados (veja as propriedades do arquivo): se o SmartScreen avisar, use "Mais informações › Executar assim mesmo".
 
           Detalhes no [CHANGELOG](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/CHANGELOG.md).
           NOTES

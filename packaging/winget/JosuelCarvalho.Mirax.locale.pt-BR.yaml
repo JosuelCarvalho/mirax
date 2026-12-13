@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+PackageIdentifier: JosuelCarvalho.Mirax
+PackageVersion: __VERSION__
+PackageLocale: pt-BR
+Publisher: JosuelCarvalho
+PublisherUrl: https://github.com/JosuelCarvalho
+PublisherSupportUrl: https://github.com/JosuelCarvalho/mirax/issues
+PackageName: Mirax
+PackageUrl: https://github.com/JosuelCarvalho/mirax
+License: PolyForm Noncommercial License 1.0.0
+LicenseUrl: https://github.com/JosuelCarvalho/mirax/blob/v__VERSION__/LICENSE
+Copyright: Copyright (c) 2026 JosuelCarvalho
+ShortDescription: Mira (crosshair) em overlay para jogos, com editor, presets e atalhos globais.
+Description: |-
+  O Mirax desenha uma mira configurável no centro da tela, acima de qualquer
+  janela (use o jogo em tela cheia em janela/sem bordas), sem tocar no
+  processo do jogo. Inclui editor gráfico, presets, códigos de partilha,
+  ícone na bandeja e atalhos globais (Win+F9 mostra/esconde a mira).
+Moniker: mirax
+Tags:
+  - crosshair
+  - overlay
+  - mira
+  - cs2
+  - jogos
+ReleaseNotesUrl: https://github.com/JosuelCarvalho/mirax/releases/tag/v__VERSION__
+ManifestType: defaultLocale
+ManifestVersion: 1.10.0

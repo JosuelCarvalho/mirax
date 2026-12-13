@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+PackageIdentifier: JosuelCarvalho.Mirax
+PackageVersion: __VERSION__
+InstallerType: inno
+Scope: user
+InstallModes:
+  - interactive
+  - silent
+  - silentWithProgress
+MinimumOSVersion: 10.0.0.0
+# O instalador (Inno Setup) é por usuário e já se atualiza sozinho; o winget
+# só precisa instalar por cima.
+UpgradeBehavior: install
+# Para iniciar o Mirax com o Windows já na instalação:
+#   winget install JosuelCarvalho.Mirax --custom "/TASKS=autostart"
+ProductCode: '{23CA09F7-B02D-42B0-BDAD-3781C3AE4A66}_is1'
+ReleaseDate: __RELEASE_DATE__
+Installers:
+  - Architecture: x64
+    InstallerUrl: __INSTALLER_URL__
+    # SHA-256 do setup.exe — preenchido pelo script a partir do SHA256SUMS da release.
+    InstallerSha256: __INSTALLER_SHA256__
+ManifestType: installer
+ManifestVersion: 1.10.0

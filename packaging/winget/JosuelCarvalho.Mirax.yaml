@@ -1,0 +1,9 @@
+# Modelo do manifesto winget (esquema 1.10) — NÃO é um manifesto pronto: os
+# valores entre sublinhados duplos (VERSION, INSTALLER_URL…) são preenchidos por scripts/winget-manifests.sh
+# a partir de uma release publicada. Os três arquivos JosuelCarvalho.Mirax*.yaml
+# andam juntos.
+PackageIdentifier: JosuelCarvalho.Mirax
+PackageVersion: __VERSION__
+DefaultLocale: pt-BR
+ManifestType: version
+ManifestVersion: 1.10.0
