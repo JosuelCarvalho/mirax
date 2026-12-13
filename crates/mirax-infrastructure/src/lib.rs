@@ -7,11 +7,15 @@ mod atomic;
 pub mod autostart;
 mod dto;
 pub mod editor_launcher;
+pub mod hotkeys;
 pub mod images;
 pub mod legacy;
 mod os_process;
 pub mod paths;
 pub mod pid_file;
+/// Atalhos globais no Linux (portal GlobalShortcuts).
+#[cfg(unix)]
+pub mod portal_hotkeys;
 pub mod presets_json;
 pub mod process;
 #[cfg(unix)]
@@ -32,9 +36,12 @@ pub use autostart::DesktopFileAutostart;
 #[cfg(windows)]
 pub use autostart::RegistryRunAutostart;
 pub use editor_launcher::ProcessEditorLauncher;
+pub use hotkeys::{JsonHotkeyReportRepository, UnavailableHotkeys};
 pub use images::ImageCrateLoader;
 pub use paths::{AppPaths, Platform};
 pub use pid_file::PidFile;
+#[cfg(unix)]
+pub use portal_hotkeys::PortalHotkeys;
 pub use presets_json::JsonPresetRepository;
 pub use process::PidFileOverlayProcess;
 pub use renderer::TinySkiaRenderer;

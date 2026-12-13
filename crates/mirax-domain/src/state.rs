@@ -1,4 +1,4 @@
-use crate::crosshair::Crosshair;
+use crate::{crosshair::Crosshair, shortcut::Shortcuts};
 
 /// Estado do overlay na tela.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -18,6 +18,8 @@ impl Default for OverlayState {
 pub struct AppState {
     pub crosshair: Crosshair,
     pub overlay: OverlayState,
+    /// Atalhos globais (o overlay os registra no sistema).
+    pub shortcuts: Shortcuts,
 }
 
 impl AppState {

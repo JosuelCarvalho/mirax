@@ -37,7 +37,7 @@ Os dois conversam apenas por um arquivo: `~/.config/mirax/state.json`.
 - **Suavização** (antialias) opcional; sem ela as linhas ficam nítidas no pixel.
 - **Presets** embutidos + presets do usuário.
 - **Códigos de partilha** (`MRX1-…`; códigos antigos `RET1-…` continuam aceitos) para trocar miras com amigos.
-- Mostrar/ocultar por **atalho de teclado** (`mirax toggle`).
+- **Atalhos globais** próprios (mostrar/ocultar a mira, próximo e anterior preset), configuráveis na seção *Atalhos* do editor; na ausência deles, `mirax toggle` / `next-preset` / `prev-preset` para atrelar no compositor.
 - **Prévia ao vivo** sobre fundos de teste: **Cena** (cenário de jogo tático),
   **Minhas capturas** (suas capturas do CS2 feitas com F12 na Steam, ou
   qualquer PNG/JPG), escuro, claro e xadrez. Arraste o cenário para testar a
@@ -173,14 +173,17 @@ Configurações › Vídeo › Modo de exibição › **Tela cheia em janela**.
 
 Com o overlay rodando (ícone na bandeja, perto do relógio):
 
-| Atalho          | Ação                       |
-|-----------------|----------------------------|
-| `Win+F9`        | Mostrar/esconder a mira    |
-| `Win+Shift+F9`  | Abrir o editor             |
+| Atalho                      | Ação                                   |
+|-----------------------------|----------------------------------------|
+| `Win+F9`                    | Mostrar/esconder a mira (configurável) |
+| `Win+F10`                   | Próximo preset (configurável)          |
+| `Win+Shift+F10`             | Preset anterior (configurável)         |
+| `Win+Shift+F9`              | Abrir o editor (fixo)                  |
 
-Se outro programa já usar essas teclas, o Mirax usa `Ctrl+Alt+F9` e
-`Ctrl+Alt+Shift+F9` (o que foi registrado fica em
-`%LOCALAPPDATA%\mirax\mirax-overlay.log`). No ícone da bandeja: clique
+Os três primeiros mudam na seção **Atalhos** do editor (usam `RegisterHotKey`;
+se a combinação já for de outro programa, o editor avisa). O de abrir o
+editor, se estiver ocupado, vira `Ctrl+Alt+Shift+F9` (o que foi registrado
+fica em `%LOCALAPPDATA%\mirax\mirax-overlay.log`). No ícone da bandeja: clique
 esquerdo abre o editor, clique do meio mostra/esconde a mira e o direito abre
 o menu.
 
@@ -230,6 +233,8 @@ normalmente, só sem o ícone.
 | `mirax toggle`          | Alterna entre mostrar e ocultar a mira.                     |
 | `mirax show`            | Mostra a mira.                                              |
 | `mirax hide`            | Oculta a mira (o overlay continua rodando).                 |
+| `mirax next-preset`     | Troca a mira pelo próximo preset (dá a volta no fim da lista). |
+| `mirax prev-preset`     | Troca a mira pelo preset anterior.                          |
 | `mirax start`           | Inicia o processo do overlay em segundo plano.              |
 | `mirax stop`            | Encerra o overlay (de forma limpa; SIGTERM só se não sair em ~1 s). |
 | `mirax code`            | Imprime o código de partilha (`MRX1-…`) da mira atual.      |
@@ -237,19 +242,29 @@ normalmente, só sem o ícone.
 | `mirax -h`, `--help`    | Mostra a ajuda.                                             |
 | `mirax -V`, `--version` | Mostra a versão.                                            |
 
-### Atalho de teclado no COSMIC
+### Atalhos de teclado
 
-Para mostrar/ocultar a mira com uma tecla (útil durante o jogo):
+O overlay tenta registrar atalhos globais pelo portal do sistema
+(`org.freedesktop.portal.GlobalShortcuts`, via xdg-desktop-portal). Eles ficam
+na seção **Atalhos** do editor (padrões: `Super+F9` mostra/esconde,
+`Super+F10` próximo preset, `Super+Shift+F10` preset anterior), onde também
+aparece se o recurso está ativo. O compositor pode pedir confirmação ao
+registrar e tem a palavra final sobre a tecla usada.
+
+**COSMIC / Pop!_OS (testado): o portal de atalhos globais ainda não existe**
+(o `xdg-desktop-portal-cosmic` não implementa `GlobalShortcuts`). Nesse caso o
+recurso fica desativado, o editor explica e mostra os comandos para atrelar
+você mesmo no compositor:
 
 1. Abra **Configurações → Teclado → Atalhos personalizados**.
 2. Clique em **Adicionar atalho**.
-3. Nome: `Mirax: mostrar/ocultar`.
-4. Comando: `mirax toggle` (se `~/.local/bin` não estiver no `PATH` da sessão,
-   use o caminho completo, ex.: `/home/SEU_USUARIO/.local/bin/mirax toggle`).
-5. Defina a combinação de teclas (ex.: `Super+F9`).
+3. Nome: `Mirax: mostrar/ocultar`; comando: `mirax toggle` (se `~/.local/bin`
+   não estiver no `PATH` da sessão, use o caminho completo, ex.:
+   `/home/SEU_USUARIO/.local/bin/mirax toggle`).
+4. Defina a combinação de teclas (ex.: `Super+F9`).
+5. Repita com `mirax next-preset` e `mirax prev-preset` para trocar de preset.
 
-Em outros ambientes (KDE, Sway, Hyprland) o processo é análogo: associe o
-comando `mirax toggle` a uma tecla.
+Em outros ambientes sem o portal (Sway, Hyprland…) o processo é análogo.
 
 ## Atualizações
 

@@ -4,6 +4,28 @@ Todas as mudanças relevantes do Mirax são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+### Adicionado
+
+- **Atalhos globais próprios**: mostrar/esconder a mira, próximo preset e
+  preset anterior, configuráveis na nova seção **Atalhos** do editor (texto
+  como `Ctrl+Alt+F9`, ou botão Capturar), com a situação do recurso (ativo ou
+  indisponível e o motivo). Salvos em `state.json`; arquivos antigos recebem
+  os padrões (`Super+F9`, `Super+F10`, `Super+Shift+F10`).
+- Windows: os atalhos usam `RegisterHotKey` e deixam de ser fixos
+  (`Win+Shift+F9`, que abre o editor, continua fixo).
+- Linux/Wayland: registro pelo portal `org.freedesktop.portal.GlobalShortcuts`
+  quando o compositor o oferece. Sem ele (caso do COSMIC atual) o recurso
+  fica desativado, com aviso na interface e os comandos para atrelar no
+  compositor. Não há leitura global de teclado (exigiria privilégios).
+- Comandos `mirax next-preset` e `mirax prev-preset`.
+
+### Alterado
+
+- No Windows, `Win+F9` não cai mais em `Ctrl+Alt+F9` quando está ocupado: o
+  editor passa a avisar que o sistema recusou a combinação.
+
 ## [0.1.4] - 2026-12-09
 
 ### Adicionado

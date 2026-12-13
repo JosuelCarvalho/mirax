@@ -71,4 +71,37 @@ mod tests {
         assert_eq!(s.crosshair.style, CrosshairStyle::Dot);
         assert!(s.overlay.visible);
     }
+
+    #[test]
+    fn old_file_without_shortcuts_gets_defaults() {
+        let path = temp_file("old-format");
+        std::fs::write(&path, br#"{"version":1,"overlay":{"visible":false}}"#).unwrap();
+        let state = JsonStateRepository::new(path).load().unwrap();
+        assert!(!state.overlay.visible);
+        assert_eq!(state.shortcuts, mirax_domain::Shortcuts::default());
+    }
+
+    #[test]
+    fn shortcuts_roundtrip_including_cleared_ones() {
+        let repo = JsonStateRepository::new(temp_file("shortcuts"));
+        let mut s = AppState::default();
+        s.shortcuts.toggle = Some("Ctrl+Alt+K".parse().unwrap());
+        s.shortcuts.next_preset = None;
+        repo.save(&s).unwrap();
+        assert_eq!(repo.load().unwrap().shortcuts, s.shortcuts);
+    }
+
+    #[test]
+    fn invalid_or_duplicate_shortcut_text_is_dropped() {
+        let path = temp_file("bad-shortcuts");
+        std::fs::write(
+            &path,
+            br#"{"shortcuts":{"toggle":"Ctrl+F9","next_preset":"ctrl+f9","previous_preset":"lixo"}}"#,
+        )
+        .unwrap();
+        let s = JsonStateRepository::new(path).load().unwrap().shortcuts;
+        assert_eq!(s.toggle, Some("Ctrl+F9".parse().unwrap()));
+        assert_eq!(s.next_preset, None);
+        assert_eq!(s.previous_preset, None);
+    }
 }

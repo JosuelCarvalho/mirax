@@ -1,130 +1,83 @@
-//! Atalhos globais de teclado do overlay (usados no Windows; no Linux o
-//! atalho é configurado no próprio ambiente, ex.: COSMIC → `mirax toggle`).
+//! Parte pura dos atalhos globais do Windows: tradução de [`Shortcut`] para
+//! o que o `RegisterHotKey` espera e os ids das mensagens `WM_HOTKEY`. O
+//! registro de verdade fica em `win32/hotkeys.rs`.
 //!
-//! Módulo puro: descreve as combinações e a ordem de tentativa. O registro
-//! de verdade (`RegisterHotKey`) fica no backend Win32, que só informa se
-//! cada tentativa deu certo.
-//!
-//! | Ação              | Preferido      | Reserva (se outro programa já usa) |
-//! |-------------------|----------------|------------------------------------|
-//! | Mostrar/esconder  | `Win+F9`       | `Ctrl+Alt+F9`                      |
-//! | Abrir o editor    | `Win+Shift+F9` | `Ctrl+Alt+Shift+F9`                |
+//! Além dos atalhos configuráveis (mostrar/esconder, presets), o overlay
+//! mantém um atalho fixo para abrir o editor: `Win+Shift+F9` (ou
+//! `Ctrl+Alt+Shift+F9` se outro programa já usar o primeiro).
 
 #![cfg_attr(not(windows), allow(dead_code))]
 
-/// O que o atalho faz.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HotkeyAction {
-    ToggleCrosshair,
-    OpenEditor,
-}
+use mirax_domain::{Key, Shortcut, ShortcutAction};
 
-impl HotkeyAction {
-    pub const ALL: [HotkeyAction; 2] = [Self::ToggleCrosshair, Self::OpenEditor];
+/// Id (`WM_HOTKEY`) do atalho fixo "abrir o editor".
+pub const OPEN_EDITOR_ID: i32 = 100;
 
-    /// Combinações na ordem de preferência.
-    pub fn candidates(self) -> [Combo; 2] {
-        match self {
-            Self::ToggleCrosshair => [Combo::F9.win(), Combo::F9.ctrl().alt()],
-            Self::OpenEditor => [Combo::F9.win().shift(), Combo::F9.ctrl().alt().shift()],
-        }
-    }
-
-    /// Identificador estável (usado como id do `RegisterHotKey`).
-    pub fn id(self) -> i32 {
-        match self {
-            Self::ToggleCrosshair => 1,
-            Self::OpenEditor => 2,
-        }
-    }
-
-    pub fn from_id(id: i32) -> Option<Self> {
-        Self::ALL.into_iter().find(|a| a.id() == id)
-    }
-
-    pub fn description(self) -> &'static str {
-        match self {
-            Self::ToggleCrosshair => "mostrar/esconder a mira",
-            Self::OpenEditor => "abrir o editor",
-        }
-    }
-}
-
-/// Tecla + modificadores. Só F9 por enquanto (pouco usada por jogos).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Combo {
-    pub win: bool,
-    pub ctrl: bool,
-    pub alt: bool,
-    pub shift: bool,
-}
-
-impl Combo {
-    /// F9 sem modificadores.
-    pub const F9: Combo = Combo {
-        win: false,
-        ctrl: false,
-        alt: false,
-        shift: false,
-    };
-
-    const fn win(self) -> Self {
-        Self { win: true, ..self }
-    }
-    const fn ctrl(self) -> Self {
-        Self { ctrl: true, ..self }
-    }
-    const fn alt(self) -> Self {
-        Self { alt: true, ..self }
-    }
-    const fn shift(self) -> Self {
-        Self {
+/// Combinações do atalho "abrir o editor", em ordem de preferência.
+pub fn open_editor_candidates() -> [Shortcut; 2] {
+    let f9 = Shortcut::new(Key::Function(9));
+    [
+        Shortcut {
+            logo: true,
             shift: true,
-            ..self
-        }
-    }
-
-    /// Texto para o usuário, ex.: `Ctrl+Alt+Shift+F9`.
-    pub fn label(self) -> String {
-        let mut parts = Vec::new();
-        if self.win {
-            parts.push("Win");
-        }
-        if self.ctrl {
-            parts.push("Ctrl");
-        }
-        if self.alt {
-            parts.push("Alt");
-        }
-        if self.shift {
-            parts.push("Shift");
-        }
-        parts.push("F9");
-        parts.join("+")
-    }
+            ..f9
+        },
+        Shortcut {
+            ctrl: true,
+            alt: true,
+            shift: true,
+            ..f9
+        },
+    ]
 }
 
-/// Resultado do registro de um atalho.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Registration {
-    /// A combinação preferida.
-    Preferred(Combo),
-    /// A preferida estava ocupada; ficou a reserva.
-    Fallback(Combo),
-    /// Nenhuma combinação disponível.
-    Unavailable,
+/// Id do `RegisterHotKey` de uma ação (1, 2, 3).
+pub fn action_id(action: ShortcutAction) -> i32 {
+    ShortcutAction::ALL
+        .iter()
+        .position(|&a| a == action)
+        .expect("ação está em ALL") as i32
+        + 1
 }
 
-/// Tenta as combinações de `action` em ordem e para na primeira que
-/// `try_register` aceitar.
-pub fn register(action: HotkeyAction, mut try_register: impl FnMut(Combo) -> bool) -> Registration {
-    let [preferred, fallback] = action.candidates();
-    if try_register(preferred) {
-        Registration::Preferred(preferred)
-    } else if try_register(fallback) {
-        Registration::Fallback(fallback)
-    } else {
-        Registration::Unavailable
+pub fn action_from_id(id: i32) -> Option<ShortcutAction> {
+    ShortcutAction::ALL
+        .into_iter()
+        .find(|&a| action_id(a) == id)
+}
+
+// Valores de MOD_* do Win32 (iguais em toda versão do Windows).
+const MOD_ALT: u32 = 0x1;
+const MOD_CONTROL: u32 = 0x2;
+const MOD_SHIFT: u32 = 0x4;
+const MOD_WIN: u32 = 0x8;
+const MOD_NOREPEAT: u32 = 0x4000;
+
+/// Modificadores para o `RegisterHotKey` (sempre sem repetição ao segurar).
+pub fn modifiers(s: &Shortcut) -> u32 {
+    let mut m = MOD_NOREPEAT;
+    for (on, bit) in [
+        (s.ctrl, MOD_CONTROL),
+        (s.alt, MOD_ALT),
+        (s.shift, MOD_SHIFT),
+        (s.logo, MOD_WIN),
+    ] {
+        if on {
+            m |= bit;
+        }
+    }
+    m
+}
+
+/// Código de tecla virtual (`VK_*`) da tecla principal.
+pub fn virtual_key(key: Key) -> u32 {
+    match key {
+        // VK_F1 = 0x70 … VK_F24 = 0x87.
+        Key::Function(n) => 0x6F + n as u32,
+        // 'A'..'Z' e '0'..'9' têm o próprio código ASCII.
+        Key::Letter(c) => c as u32,
+        Key::Digit(d) => b'0' as u32 + d as u32,
+        Key::Space => 0x20,
     }
 }
 
@@ -132,51 +85,40 @@ pub fn register(action: HotkeyAction, mut try_register: impl FnMut(Combo) -> boo
 mod tests {
     use super::*;
 
-    #[test]
-    fn labels() {
-        let [t, tf] = HotkeyAction::ToggleCrosshair.candidates();
-        assert_eq!(t.label(), "Win+F9");
-        assert_eq!(tf.label(), "Ctrl+Alt+F9");
-        let [e, ef] = HotkeyAction::OpenEditor.candidates();
-        assert_eq!(e.label(), "Win+Shift+F9");
-        assert_eq!(ef.label(), "Ctrl+Alt+Shift+F9");
+    fn sc(s: &str) -> Shortcut {
+        s.parse().unwrap()
     }
 
     #[test]
-    fn preferred_combo_wins_when_free() {
-        let mut tried = Vec::new();
-        let r = register(HotkeyAction::ToggleCrosshair, |c| {
-            tried.push(c.label());
-            true
-        });
-        assert_eq!(r, Registration::Preferred(Combo::F9.win()));
-        assert_eq!(tried, ["Win+F9"]);
+    fn translates_modifiers() {
+        assert_eq!(modifiers(&sc("Ctrl+Alt+F9")), 0x4000 | 0x2 | 0x1);
+        assert_eq!(modifiers(&sc("Super+Shift+F10")), 0x4000 | 0x8 | 0x4);
     }
 
     #[test]
-    fn falls_back_when_preferred_is_taken() {
-        let mut tried = Vec::new();
-        let r = register(HotkeyAction::OpenEditor, |c| {
-            tried.push(c.label());
-            !c.win
-        });
-        assert_eq!(r, Registration::Fallback(Combo::F9.ctrl().alt().shift()));
-        assert_eq!(tried, ["Win+Shift+F9", "Ctrl+Alt+Shift+F9"]);
+    fn translates_keys() {
+        assert_eq!(virtual_key(Key::Function(1)), 0x70);
+        assert_eq!(virtual_key(Key::Function(9)), 0x78);
+        assert_eq!(virtual_key(Key::Function(24)), 0x87);
+        assert_eq!(virtual_key(Key::Letter('K')), 0x4B);
+        assert_eq!(virtual_key(Key::Digit(0)), 0x30);
+        assert_eq!(virtual_key(Key::Space), 0x20);
     }
 
     #[test]
-    fn unavailable_when_everything_is_taken() {
-        assert_eq!(
-            register(HotkeyAction::ToggleCrosshair, |_| false),
-            Registration::Unavailable
-        );
-    }
-
-    #[test]
-    fn ids_round_trip() {
-        for a in HotkeyAction::ALL {
-            assert_eq!(HotkeyAction::from_id(a.id()), Some(a));
+    fn ids_round_trip_and_do_not_clash_with_open_editor() {
+        for a in ShortcutAction::ALL {
+            assert_eq!(action_from_id(action_id(a)), Some(a));
+            assert_ne!(action_id(a), OPEN_EDITOR_ID);
         }
-        assert_eq!(HotkeyAction::from_id(99), None);
+        assert_eq!(action_from_id(OPEN_EDITOR_ID), None);
+        assert_eq!(action_from_id(0), None);
+    }
+
+    #[test]
+    fn open_editor_has_a_fallback() {
+        let [a, b] = open_editor_candidates();
+        assert_eq!(a.to_string(), "Shift+Super+F9");
+        assert_eq!(b.to_string(), "Ctrl+Alt+Shift+F9");
     }
 }

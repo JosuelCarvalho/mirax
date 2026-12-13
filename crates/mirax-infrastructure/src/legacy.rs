@@ -89,6 +89,7 @@ mod tests {
             state_file: config_dir.join("state.json"),
             presets_file: config_dir.join("presets.json"),
             pid_file: root.join("mirax-overlay.pid"),
+            hotkeys_file: root.join("mirax-hotkeys.json"),
             autostart_file: root.join("autostart").join("mirax-overlay.desktop"),
             updates_file: config_dir.join("updates.json"),
             update_cache_dir: root.join("cache"),

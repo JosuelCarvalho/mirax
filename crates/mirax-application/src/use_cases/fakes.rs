@@ -3,10 +3,11 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
-use mirax_domain::{AppState, Preset, ReleaseInfo, Version};
+use mirax_domain::{AppState, Preset, ReleaseInfo, ShortcutAction, Shortcuts, Version};
 
 use crate::ports::{
-    Clock, PortError, PresetRepository, StateRepository, UpdatePrefs, UpdatePrefsRepository,
+    Clock, GlobalHotkeys, HotkeyReport, HotkeyReportRepository, PortError, PresetRepository,
+    StateRepository, UpdatePrefs, UpdatePrefsRepository,
 };
 
 #[derive(Default)]
@@ -93,5 +94,50 @@ pub fn release(version: &str) -> ReleaseInfo {
         notes: format!("Notas da {version}"),
         page_url: format!("https://example.invalid/releases/v{version}"),
         assets: Vec::new(),
+    }
+}
+
+/// Atalhos globais falsos: guarda o que foi pedido e dispara quando mandado.
+pub struct FakeHotkeys {
+    pub report: Mutex<HotkeyReport>,
+    pub applied: Mutex<Vec<Shortcuts>>,
+    pub triggered: Mutex<Vec<ShortcutAction>>,
+}
+
+impl FakeHotkeys {
+    pub fn new(report: HotkeyReport) -> Self {
+        Self {
+            report: Mutex::new(report),
+            applied: Mutex::default(),
+            triggered: Mutex::default(),
+        }
+    }
+    pub fn press(&self, action: ShortcutAction) {
+        self.triggered.lock().unwrap().push(action);
+    }
+}
+
+impl GlobalHotkeys for FakeHotkeys {
+    fn report(&self) -> HotkeyReport {
+        self.report.lock().unwrap().clone()
+    }
+    fn apply(&self, shortcuts: &Shortcuts) {
+        self.applied.lock().unwrap().push(*shortcuts);
+    }
+    fn drain_triggered(&self) -> Vec<ShortcutAction> {
+        std::mem::take(&mut *self.triggered.lock().unwrap())
+    }
+}
+
+#[derive(Default)]
+pub struct InMemoryReport(pub Mutex<Option<HotkeyReport>>);
+
+impl HotkeyReportRepository for InMemoryReport {
+    fn load(&self) -> Result<Option<HotkeyReport>, PortError> {
+        Ok(self.0.lock().unwrap().clone())
+    }
+    fn save(&self, report: &HotkeyReport) -> Result<(), PortError> {
+        *self.0.lock().unwrap() = Some(report.clone());
+        Ok(())
     }
 }

@@ -35,6 +35,12 @@ eframe = "0.29"
 # `async-io` (sem tokio); zbus em Rust puro, sem libdbus.
 ksni = { version = "0.3.8", default-features = false, features = ["blocking", "async-io"] }
 
+# Atalhos globais (xdg-desktop-portal GlobalShortcuts). zbus direto, e não o
+# ashpd: já está no grafo via ksni (mesma versão, mesmas features), então não
+# acrescenta nenhuma dependência nova; o ashpd traria mais uma pilha de
+# futures/tokio só para duas chamadas e um sinal.
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+
 # --- Só Windows (declaradas em `[target.'cfg(windows)'.dependencies]`) ---
 # Bindings crus da API Win32 (overlay, bandeja, atalhos, registro, processos).
 # `windows-sys` e não `windows`: só funções `extern` e constantes, sem COM

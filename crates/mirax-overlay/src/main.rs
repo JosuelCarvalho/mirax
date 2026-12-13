@@ -5,6 +5,7 @@
 //! da plataforma:
 //!
 //! - Linux: superfície Wayland `wlr-layer-shell` (`wayland`) + bandeja SNI;
+//!   atalhos globais pelo portal `GlobalShortcuts` (quando o compositor o tem);
 //! - Windows: janela Win32 em camadas, clicável "através", com bandeja e
 //!   atalhos globais na mesma thread (`win32`).
 //!
@@ -35,6 +36,7 @@
 mod controller;
 mod frame;
 mod hotkeys;
+mod shortcuts;
 mod tick;
 mod tray;
 #[cfg(target_os = "linux")]
@@ -50,14 +52,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use mirax_application::{
-    CheckForUpdates, CrosshairRenderer, EditCrosshair, EditorLauncher, InstallUpdate, LinkOpener,
-    ManagePresets, OpenEditor, PresetRepository, StateRepository, ToggleVisibility,
+    CheckForUpdates, CrosshairRenderer, CyclePresets, EditCrosshair, EditorLauncher, GlobalHotkeys,
+    InstallUpdate, LinkOpener, ManagePresets, OpenEditor, PresetRepository, RunShortcuts,
+    StateRepository, ToggleVisibility,
 };
 use mirax_domain::{AppState, Version};
 use mirax_infrastructure::{
-    legacy, AppPaths, FileChangeDetector, GitHubReleaseSource, JsonPresetRepository,
-    JsonStateRepository, JsonUpdatePrefsRepository, PidFile, ProcessEditorLauncher, SelfUpdater,
-    SystemClock, TinySkiaRenderer,
+    legacy, AppPaths, FileChangeDetector, GitHubReleaseSource, JsonHotkeyReportRepository,
+    JsonPresetRepository, JsonStateRepository, JsonUpdatePrefsRepository, PidFile,
+    ProcessEditorLauncher, SelfUpdater, SystemClock, TinySkiaRenderer,
 };
 
 use controller::{ChangeSource, OverlayController, StateObserver};
@@ -72,6 +75,9 @@ pub struct Overlay {
     pub tray: TrayServices,
     pub flags: TrayFlags,
     pub pid_file: PathBuf,
+    /// Monta o caso de uso dos atalhos globais em cima do backend da
+    /// plataforma (que a plataforma cria: no Windows precisa da janela).
+    pub build_shortcuts: Box<dyn FnOnce(Arc<dyn GlobalHotkeys>) -> RunShortcuts>,
 }
 
 fn main() -> ExitCode {
@@ -126,9 +132,10 @@ fn main() -> ExitCode {
     let renderer: Arc<dyn CrosshairRenderer> = Arc::new(TinySkiaRenderer::new());
     let overlay = Overlay {
         controller: build_controller(&paths, repo.clone(), renderer.clone()),
-        tray: tray_services(&paths, repo, renderer),
+        tray: tray_services(&paths, repo.clone(), renderer),
         flags: TrayFlags::default(),
         pid_file: paths.pid_file.clone(),
+        build_shortcuts: shortcuts_builder(&paths, repo.clone()),
     };
     let restart = overlay.flags.restart.clone();
 
@@ -174,6 +181,40 @@ fn build_controller(
 ) -> OverlayController {
     let changes = Box::new(FileChangeDetector::new(paths.state_file.clone()));
     OverlayController::new(EditCrosshair::new(repo), renderer, changes)
+}
+
+/// Prepara a montagem do caso de uso dos atalhos globais.
+fn shortcuts_builder(
+    paths: &AppPaths,
+    repo: Arc<dyn StateRepository>,
+) -> Box<dyn FnOnce(Arc<dyn GlobalHotkeys>) -> RunShortcuts> {
+    let presets_file = paths.presets_file.clone();
+    let report_file = paths.hotkeys_file.clone();
+    Box::new(move |hotkeys| {
+        let presets = Arc::new(ManagePresets::new(Arc::new(JsonPresetRepository::new(
+            presets_file,
+        ))));
+        RunShortcuts::new(
+            hotkeys,
+            ToggleVisibility::new(repo.clone()),
+            CyclePresets::new(repo, presets),
+            Arc::new(JsonHotkeyReportRepository::new(report_file)),
+        )
+    })
+}
+
+/// Linux: atalhos pelo portal GlobalShortcuts; sem ele, a funcionalidade
+/// fica desligada e o motivo vai para a interface do editor.
+#[cfg(target_os = "linux")]
+fn linux_hotkeys() -> Arc<dyn GlobalHotkeys> {
+    use mirax_infrastructure::{PortalHotkeys, UnavailableHotkeys};
+    match PortalHotkeys::connect() {
+        Ok(portal) => Arc::new(portal),
+        Err(reason) => {
+            eprintln!("mirax-overlay: atalhos globais desativados: {reason}");
+            Arc::new(UnavailableHotkeys::new(reason))
+        }
+    }
 }
 
 /// Abre endereços no navegador padrão da plataforma.
@@ -225,7 +266,9 @@ fn run_linux(overlay: Overlay) -> Result<(), wayland::WaylandError> {
         tray: services,
         flags,
         pid_file,
+        build_shortcuts,
     } = overlay;
+    let shortcuts = build_shortcuts(linux_hotkeys());
     let tray = match tray::spawn(services, controller.state().clone(), flags.clone()) {
         Ok(handle) => Some(handle),
         Err(e) => {
@@ -243,6 +286,7 @@ fn run_linux(overlay: Overlay) -> Result<(), wayland::WaylandError> {
     let initial = controller.frame();
     let quit = flags.quit;
     let result = wayland::run(initial, POLL_INTERVAL, move || {
+        shortcuts::pump(&shortcuts, &controller);
         tick::next(&mut controller, &pid_file, &quit)
     });
     if let Some(tray) = tray {
