@@ -91,7 +91,7 @@ impl Toasts {
                         Kind::Info => (Icon::Info, theme::pal().accent_text),
                     };
                     let response = egui::Frame::none()
-                        .fill(Color32::from_rgb(0x2c, 0x30, 0x36).gamma_multiply(alpha))
+                        .fill(theme::pal().card.gamma_multiply(alpha))
                         .stroke(Stroke::new(
                             1.0_f32,
                             theme::pal().card_stroke.gamma_multiply(alpha),

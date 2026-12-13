@@ -220,30 +220,27 @@ impl Cs2ProsSection {
     /// Barra de controle: busca + seletor de time, na largura disponível
     /// (sem nunca pedir mais espaço ao painel).
     fn controls(&mut self, ui: &mut Ui) {
-        let size = vec2(ui.available_width(), 30.0);
+        let size = vec2(ui.available_width(), theme::MIN_TARGET);
         ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = theme::GRID;
             let selected = self.team_filter.map_or("Todos os times", team_label);
-            egui::ComboBox::from_id_salt("cs2-pros-time")
-                .selected_text(selected)
-                .width(TEAM_PICKER_WIDTH)
-                .height(420.0)
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(
-                        &mut self.team_filter,
-                        None,
-                        format!("Todos os times ({})", self.entries.len()),
-                    );
-                    ui.separator();
-                    for &ti in &self.picker_order {
-                        let team = &self.teams[ti];
-                        ui.selectable_value(
-                            &mut self.team_filter,
-                            Some(team.name),
-                            format!("{} ({})", team_label(team.name), team.members.len()),
-                        );
+            widgets::select(ui, "cs2-pros-time", TEAM_PICKER_WIDTH, selected, |ui| {
+                let all = format!("Todos os times ({})", self.entries.len());
+                if widgets::menu_item(ui, self.team_filter.is_none(), &all).clicked() {
+                    self.team_filter = None;
+                    widgets::close_menu(ui);
+                }
+                widgets::menu_separator(ui);
+                for &ti in &self.picker_order {
+                    let team = &self.teams[ti];
+                    let text = format!("{} ({})", team_label(team.name), team.members.len());
+                    let on = self.team_filter == Some(team.name);
+                    if widgets::menu_item(ui, on, &text).clicked() {
+                        self.team_filter = Some(team.name);
+                        widgets::close_menu(ui);
                     }
-                });
+                }
+            });
             let width = ui.available_width();
             widgets::text_field(
                 ui,
@@ -364,6 +361,7 @@ fn team_header(ui: &mut Ui, name: &str, count: usize, open: bool) -> bool {
     );
     let response = response.on_hover_cursor(CursorIcon::PointingHand);
     let hovered = response.hovered();
+    widgets::describe(&response, egui::WidgetType::Button, name);
     let painter = ui.painter();
 
     let arrow = if hovered {
@@ -397,7 +395,7 @@ fn team_header(ui: &mut Ui, name: &str, count: usize, open: bool) -> bool {
         name_pos,
         name_galley,
         if hovered {
-            theme::pal().accent
+            theme::pal().accent_text
         } else {
             theme::pal().label
         },
@@ -437,6 +435,8 @@ fn card(
     let response = ui
         .interact(rect, id, Sense::click())
         .on_hover_cursor(CursorIcon::PointingHand);
+    widgets::describe(&response, egui::WidgetType::Button, e.pro.nick);
+    widgets::focus_ring(ui, &response, rect, theme::RADIUS_CARD);
     // Inclui o hover do botão de copiar (que fica por cima do card).
     let hovered = ui.rect_contains_pointer(rect);
 
@@ -471,7 +471,7 @@ fn card(
             Align2::LEFT_TOP,
             "Em uso",
             theme::semibold_font(theme::Type::Footnote.size()),
-            theme::pal().accent,
+            theme::pal().accent_text,
         );
     }
 
@@ -482,7 +482,7 @@ fn card(
         e.pro.nick,
         FontId::new(theme::SIZE_BODY, theme::semibold()),
         if in_use || hovered {
-            theme::pal().accent
+            theme::pal().accent_text
         } else {
             theme::pal().label
         },
@@ -506,7 +506,7 @@ fn card(
     action
 }
 
-const COPY_SIZE: f32 = 24.0;
+const COPY_SIZE: f32 = 32.0;
 
 /// Botão quadrado com o ícone de copiar (duas folhas), desenhado à mão.
 fn copy_button(ui: &mut Ui, rect: Rect, id: Id, code: &str) -> bool {
@@ -514,6 +514,8 @@ fn copy_button(ui: &mut Ui, rect: Rect, id: Id, code: &str) -> bool {
         .interact(rect, id, Sense::click())
         .on_hover_cursor(CursorIcon::PointingHand);
     let hovered = response.hovered();
+    widgets::describe(&response, egui::WidgetType::Button, "Copiar código CS2");
+    widgets::focus_ring(ui, &response, rect, theme::RADIUS_CONTROL);
     let painter = ui.painter();
     painter.rect_filled(
         rect,
@@ -521,7 +523,7 @@ fn copy_button(ui: &mut Ui, rect: Rect, id: Id, code: &str) -> bool {
         copy_fill(hovered),
     );
     let color = if hovered {
-        theme::pal().accent
+        theme::pal().accent_text
     } else {
         theme::pal().label_2
     };

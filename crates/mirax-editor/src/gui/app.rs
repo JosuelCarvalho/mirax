@@ -317,17 +317,23 @@ impl EditorApp {
             .exact_width(188.0)
             .show_separator_line(true)
             .show(ctx, |ui| {
-                sidebar(ui, &mut self.section, self.overlay_status.running);
-                ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-                    ui.add_space(12.0);
-                    ui.horizontal(|ui| {
-                        ui.add_space(10.0);
-                        ui.label(
-                            RichText::new(format!("Versão {}", env!("CARGO_PKG_VERSION")))
-                                .size(theme::SIZE_SMALL)
-                                .color(theme::pal().label_3),
-                        );
+                // Rodapé com altura reservada: a lista rola se faltar espaço.
+                const FOOTER: f32 = 36.0;
+                let list_height = (ui.available_height() - FOOTER).max(0.0);
+                egui::ScrollArea::vertical()
+                    .max_height(list_height)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        sidebar(ui, &mut self.section, self.overlay_status.running);
                     });
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    ui.add_space(10.0);
+                    ui.label(
+                        RichText::new(format!("Versão {}", env!("CARGO_PKG_VERSION")))
+                            .size(theme::SIZE_SMALL)
+                            .color(theme::pal().label_3),
+                    );
                 });
             });
     }
@@ -483,6 +489,8 @@ impl eframe::App for EditorApp {
         }
         #[cfg(not(windows))]
         theme::sync(ctx);
+        widgets::track_input_mode(ctx);
+        widgets::track_input_mode(ctx);
         self.poll_external_changes(ctx);
         self.overlay_status.poll_if_due(ctx, &self.services.overlay);
         self.updates.poll(ctx, &mut self.toasts);

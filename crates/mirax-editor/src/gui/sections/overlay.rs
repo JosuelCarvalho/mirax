@@ -1,6 +1,6 @@
 //! Seção "Overlay": processo, visibilidade, início automático e atalho.
 
-use eframe::egui::{self, Align, Layout, RichText, Ui};
+use eframe::egui::{Align, Layout, RichText, Ui};
 use mirax_application::ControlOverlay;
 use mirax_domain::OverlayState;
 
@@ -79,17 +79,7 @@ fn shortcut_card(ui: &mut Ui, toasts: &mut Toasts) {
                 .color(theme::pal().label),
             );
             ui.horizontal(|ui| {
-                egui::Frame::none()
-                    .fill(theme::pal().field)
-                    .rounding(6.0)
-                    .inner_margin(egui::Margin::symmetric(10.0, 5.0))
-                    .show(ui, |ui| {
-                        ui.label(
-                            RichText::new(TOGGLE_COMMAND)
-                                .monospace()
-                                .color(theme::pal().accent),
-                        );
-                    });
+                widgets::keycap(ui, TOGGLE_COMMAND);
                 if ui.add(widgets::button("Copiar")).clicked() {
                     ui.ctx().copy_text(TOGGLE_COMMAND.to_owned());
                     toasts.ok("Comando copiado.");
@@ -116,15 +106,12 @@ fn shortcut_card(ui: &mut Ui, _toasts: &mut Toasts) {
             ("Win+F9", "Mostrar ou esconder a mira"),
             ("Win+Shift+F9", "Abrir o editor"),
         ] {
-            card.row(action, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    egui::Frame::none()
-                        .fill(theme::pal().field)
-                        .rounding(6.0)
-                        .inner_margin(egui::Margin::symmetric(10.0, 5.0))
-                        .show(ui, |ui| {
-                            ui.label(RichText::new(keys).monospace().color(theme::pal().accent));
-                        });
+            card.full(|ui| {
+                widgets::inline_row(ui, Layout::left_to_right(Align::Center), |ui| {
+                    ui.label(RichText::new(action).color(theme::pal().label));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        widgets::keycap(ui, keys);
+                    });
                 });
             });
         }

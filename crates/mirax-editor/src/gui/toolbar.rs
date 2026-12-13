@@ -46,7 +46,8 @@ pub fn toolbar(ui: &mut Ui, state: &ToolbarState, visible: &mut bool) -> Toolbar
         ui.add_space(theme::GRID);
         vertical_divider(ui);
         ui.add_space(theme::GRID);
-        widgets::toggle(ui, visible).on_hover_text(platform::SHOW_SHORTCUT_HINT);
+        widgets::toggle_labeled(ui, visible, "Mostrar mira")
+            .on_hover_text(platform::SHOW_SHORTCUT_HINT);
         ui.label(RichText::new("Mostrar mira").color(theme::pal().label))
             .on_hover_text(platform::SHOW_SHORTCUT_HINT);
 

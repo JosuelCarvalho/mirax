@@ -1,7 +1,7 @@
 //! Seção "Mira": estilo (grade visual), rotação e forma.
 
 use eframe::egui::{
-    self, pos2, vec2, Align2, CursorIcon, FontId, Rect, RichText, Rounding, Sense, Stroke, Ui,
+    pos2, vec2, Align2, CursorIcon, FontId, Rect, RichText, Rounding, Sense, Stroke, Ui,
 };
 use mirax_domain::{limits, Crosshair, CrosshairStyle, Param};
 
@@ -152,7 +152,14 @@ fn style_tile(
     } else {
         (theme::pal().fill_1, Stroke::NONE)
     };
-    ui.painter().rect(rect, Rounding::same(8.0), fill, stroke);
+    ui.painter()
+        .rect(rect, Rounding::same(theme::RADIUS_CONTROL), fill, stroke);
+    widgets::describe(
+        &response,
+        eframe::egui::WidgetType::SelectableLabel,
+        style.label(),
+    );
+    widgets::focus_ring(ui, &response, rect, theme::RADIUS_CONTROL);
 
     let thumb_rect = Rect::from_min_max(
         rect.min + vec2(6.0, 6.0),
@@ -206,20 +213,7 @@ fn arms_chips(ui: &mut Ui, c: &mut Crosshair) {
         (&mut c.arms.left, "Esq."),
         (&mut c.arms.right, "Dir."),
     ] {
-        let text = RichText::new(label).size(13.0).color(if *value {
-            theme::pal().on_accent
-        } else {
-            theme::pal().label_2
-        });
-        let button = egui::Button::new(text)
-            .fill(if *value {
-                theme::pal().accent
-            } else {
-                theme::pal().fill_1
-            })
-            .rounding(Rounding::same(12.0))
-            .min_size(vec2(0.0, 24.0));
-        if ui.add(button).clicked() {
+        if widgets::chip(ui, label, *value).clicked() {
             *value = !*value;
         }
     }
@@ -265,7 +259,7 @@ fn rotation_group(ui: &mut Ui, c: &mut Crosshair) {
         card.row("", |ui| {
             for (label, delta) in [("−45°", -45.0), ("−1°", -1.0), ("+1°", 1.0), ("+45°", 45.0)]
             {
-                if ui.small_button(label).clicked() {
+                if ui.add(widgets::button(label).compact()).clicked() {
                     c.rotation = (c.rotation + delta).rem_euclid(360.0);
                 }
             }

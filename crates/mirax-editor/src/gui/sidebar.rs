@@ -1,11 +1,11 @@
 //! Navegação lateral: seções agrupadas por tarefa (editar, biblioteca,
 //! sistema), com a seleção destacada pelo acento.
 
-use eframe::egui::{self, pos2, vec2, Align2, CursorIcon, FontId, Rect, Rounding, Sense, Ui};
+use eframe::egui::{self, pos2, vec2, Align2, CursorIcon, FontId, Rounding, Sense, Ui};
 
 use super::{
     icons::{self, Icon},
-    theme,
+    theme, widgets,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -55,7 +55,7 @@ const GROUPS: [(&str, &[Section]); 3] = [
     ("Sistema", &[Section::Overlay]),
 ];
 
-const ROW_HEIGHT: f32 = 34.0;
+const ROW_HEIGHT: f32 = 36.0;
 
 /// Desenha a navegação. `overlay_running` alimenta um indicador discreto
 /// ao lado de "Overlay".
@@ -82,49 +82,45 @@ pub fn sidebar(ui: &mut Ui, current: &mut Section, overlay_running: bool) {
 }
 
 fn nav_row(ui: &mut Ui, section: Section, selected: bool, badge: Option<bool>) -> bool {
+    let p = theme::pal();
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), ROW_HEIGHT), Sense::click());
     let response = response.on_hover_cursor(CursorIcon::PointingHand);
+    widgets::describe(
+        &response,
+        egui::WidgetType::SelectableLabel,
+        section.label(),
+    );
     let painter = ui.painter();
+    let radius = theme::RADIUS_CONTROL;
 
-    if selected {
-        painter.rect_filled(
-            rect,
-            Rounding::same(8.0),
-            theme::mix(theme::pal().sidebar, theme::pal().accent, 0.14),
-        );
-        // Barra de acento à esquerda.
-        let bar = Rect::from_min_size(pos2(rect.left(), rect.center().y - 9.0), vec2(3.0, 18.0));
-        painter.rect_filled(bar, Rounding::same(1.5), theme::pal().accent);
-    } else if response.hovered() {
-        painter.rect_filled(rect, Rounding::same(8.0), theme::pal().fill_1);
+    let on = ui.ctx().animate_bool_responsive(response.id, selected);
+    let hover = ui
+        .ctx()
+        .animate_bool_responsive(response.id.with("h"), response.hovered() && !selected);
+    let tint = theme::mix(p.sidebar, p.accent, if p.dark { 0.16 } else { 0.14 });
+    let fill = theme::mix(theme::mix(p.sidebar, p.fill_1, hover), tint, on);
+    if on > 0.0 || hover > 0.0 {
+        painter.rect_filled(rect, Rounding::same(radius), fill);
     }
 
-    let (icon_color, text_color) = if selected {
-        (theme::pal().accent, theme::pal().label)
-    } else {
-        (theme::pal().label_2, theme::pal().label_2)
-    };
-    let text_color = if response.hovered() && !selected {
-        theme::pal().label
-    } else {
-        text_color
-    };
+    let icon_color = theme::mix(p.label_2, p.accent_text, on);
+    let text_color = theme::mix(theme::mix(p.label_2, p.label, hover), p.label, on);
 
     icons::paint(
         painter,
         section.icon(),
-        pos2(rect.left() + 24.0, rect.center().y),
+        pos2(rect.left() + 22.0, rect.center().y),
         18.0,
         icon_color,
     );
     let font = if selected {
-        FontId::new(theme::SIZE_BODY, theme::semibold())
+        theme::medium_font(theme::SIZE_BODY)
     } else {
         FontId::proportional(theme::SIZE_BODY)
     };
     painter.text(
-        pos2(rect.left() + 44.0, rect.center().y),
+        pos2(rect.left() + 42.0, rect.center().y),
         Align2::LEFT_CENTER,
         section.label(),
         font,
@@ -132,13 +128,10 @@ fn nav_row(ui: &mut Ui, section: Section, selected: bool, badge: Option<bool>) -
     );
 
     if let Some(running) = badge {
-        let color = if running {
-            theme::pal().success
-        } else {
-            theme::pal().label_3
-        };
+        let color = if running { p.success } else { p.label_4 };
         painter.circle_filled(pos2(rect.right() - 16.0, rect.center().y), 4.0, color);
     }
+    widgets::focus_ring(ui, &response, rect, radius);
 
     response.clicked()
 }
