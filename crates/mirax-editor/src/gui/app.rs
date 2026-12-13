@@ -314,7 +314,7 @@ impl EditorApp {
         egui::SidePanel::left("navegacao")
             .frame(frame)
             .resizable(false)
-            .exact_width(188.0)
+            .exact_width(208.0)
             .show_separator_line(true)
             .show(ctx, |ui| {
                 // Rodapé com altura reservada: a lista rola se faltar espaço.
@@ -343,8 +343,8 @@ impl EditorApp {
         egui::SidePanel::left("inspetor")
             .frame(frame)
             .resizable(true)
-            .default_width(460.0)
-            .width_range(400.0..=620.0)
+            .default_width(420.0)
+            .width_range(380.0..=620.0)
             .show(ctx, |ui| {
                 egui::ScrollArea::vertical()
                     .id_salt(("inspetor", self.section))

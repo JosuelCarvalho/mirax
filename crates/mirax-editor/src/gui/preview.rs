@@ -16,8 +16,8 @@ use std::sync::Arc;
 use std::thread;
 
 use eframe::egui::{
-    self, pos2, vec2, Align, Color32, ColorImage, CursorIcon, FontId, Layout, Painter, Rect,
-    RichText, Rounding, Sense, Stroke, TextureHandle, TextureOptions, Ui,
+    self, pos2, vec2, Color32, ColorImage, CursorIcon, FontId, Painter, Rect, RichText, Rounding,
+    Sense, Stroke, TextureHandle, TextureOptions, Ui,
 };
 use mirax_application::{CrosshairRenderer, DecodedImage, PreviewBackgrounds};
 use mirax_domain::Crosshair;
@@ -253,7 +253,7 @@ impl PreviewPanel {
         }
 
         ui.add_space(4.0);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let text = if movable {
                 PAN_HINT.to_owned()
             } else {
@@ -272,9 +272,24 @@ impl PreviewPanel {
         ui.horizontal(|ui| {
             ui.label(RichText::new("Fundo").color(theme::pal().label_2));
             let before = self.background;
-            if widgets::segmented(ui, &mut self.background, &BACKGROUNDS)
-                && before != self.background
-            {
+            // Painel estreito: as cinco opções viram um menu.
+            if ui.available_width() < 400.0 {
+                let current = BACKGROUNDS
+                    .iter()
+                    .find(|(b, _)| *b == self.background)
+                    .map_or("", |(_, label)| *label);
+                widgets::select(ui, "fundo-da-previa", 170.0, current, |ui| {
+                    for (background, label) in BACKGROUNDS {
+                        if widgets::menu_item(ui, self.background == background, label).clicked() {
+                            self.background = background;
+                            widgets::close_menu(ui);
+                        }
+                    }
+                });
+            } else {
+                widgets::segmented(ui, &mut self.background, &BACKGROUNDS);
+            }
+            if before != self.background {
                 self.view.reset();
                 if self.background == Background::Captures && self.screenshots.is_none() {
                     self.refresh_screenshots();
@@ -282,20 +297,18 @@ impl PreviewPanel {
             }
         });
         ui.add_space(6.0);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("Zoom da mira").color(theme::pal().label_2));
             widgets::segmented(ui, &mut self.zoom, &ZOOMS);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let movable = matches!(self.background, Background::Scene | Background::Captures);
-                if movable
-                    && ui
-                        .add_enabled(!self.view.is_default(), widgets::button("Recentralizar"))
-                        .on_hover_text("Volta o cenário para a posição e o tamanho iniciais.")
-                        .clicked()
-                {
-                    self.view.reset();
-                }
-            });
+            let movable = matches!(self.background, Background::Scene | Background::Captures);
+            if movable
+                && ui
+                    .add_enabled(!self.view.is_default(), widgets::button("Recentralizar"))
+                    .on_hover_text("Volta o cenário para a posição e o tamanho iniciais.")
+                    .clicked()
+            {
+                self.view.reset();
+            }
         });
     }
 
@@ -316,7 +329,7 @@ impl PreviewPanel {
                     });
                 });
         }
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if ui
                 .add(widgets::button("Escolher imagem…"))
                 .on_hover_text("Use qualquer imagem PNG ou JPG do seu computador.")

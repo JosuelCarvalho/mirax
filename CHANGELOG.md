@@ -4,6 +4,46 @@ Todas as mudanças relevantes do Mirax são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+### Adicionado
+
+- **Tema claro e escuro.** O Mirax acompanha o tema do sistema por padrão;
+  em Overlay › Aparência dá para escolher Sistema, Claro ou Escuro. No
+  Windows a barra de título acompanha o tema.
+- **Reduzir movimento** (Overlay › Aparência): desliga as animações.
+- Fonte **Inter** embutida (licença OFL em `assets/fonts/OFL.txt`); a
+  interface não procura mais fontes no sistema.
+- Ícones próprios desenhados no lugar de emojis e símbolos.
+- Seletores de time e de cor próprios, no mesmo estilo do app.
+- Dicas "?" explicando ajustes (Suavizar bordas, Mover a mira, Importar).
+
+### Alterado
+
+- Visual redesenhado no estilo das diretrizes da Apple: cartões
+  agrupados, interruptores e controle segmentado animados, botões com
+  hover e pressão suaves, campos com anel de foco, cantos 8/12/14 e uma
+  única cor de destaque (o ciano da marca).
+- "Partilhar" virou **Compartilhar** em todo o app, na ajuda da linha de
+  comando e na documentação.
+- Textos mais simples: "Bordas suaves" virou "Suavizar bordas",
+  "Deslocamento" virou "Mover a mira", e erros de importação ficaram em
+  português claro.
+- Presets: se o nome já existe o botão vira "Substituir" (com aviso) e o
+  cartão "Salvar mira atual" vai para o fim da página.
+- "Mostrar mira" fica na barra, junto do status, com o atalho na dica.
+- As preferências do app (`updates.json`) guardam também o tema e o
+  "reduzir movimento".
+
+### Corrigido
+
+- Ctrl+Z voltava a não fazer nada com o foco num campo de texto sem
+  digitação.
+- "Restaurar padrão": o botão principal já abre com foco e Enter confirma.
+- Campo de cor hexadecimal inválido ganha borda vermelha.
+- Rodapé da barra lateral sobrepunha "Overlay" em janelas baixas.
+- Cartões "Salvar mira atual" e "Importar" ficavam esticados na vertical.
+
 ## [0.1.4] - 2026-12-09
 
 ### Adicionado

@@ -246,7 +246,7 @@ impl Cs2ProsSection {
                 ui,
                 &mut self.query,
                 widgets::Field {
-                    hint: "Buscar jogador ou time",
+                    hint: "Buscar jogador",
                     width: Some(width),
                     ..Default::default()
                 },

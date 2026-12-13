@@ -689,6 +689,11 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, options: &[(T,
                 .layout_no_wrap((*label).to_owned(), font.clone(), Color32::PLACEHOLDER)
         })
         .collect();
+    // Espaço curto: aperta o preenchimento (até 6) para o controle caber.
+    let text_total: f32 = galleys.iter().map(|g| g.size().x).sum();
+    let n = galleys.len() as f32;
+    let room = ui.available_width() - 2.0 * inset - text_total;
+    let pad = (room / (2.0 * n)).clamp(6.0, pad);
     let widths: Vec<f32> = galleys
         .iter()
         .map(|g| (g.size().x + 2.0 * pad).max(36.0))
@@ -776,29 +781,40 @@ pub struct Field<'a> {
 /// Campo de texto de uma linha: fundo próprio, borda fina e anel de foco.
 pub fn text_field(ui: &mut Ui, text: &mut dyn egui::TextBuffer, opts: Field<'_>) -> Response {
     let background = ui.painter().add(egui::Shape::Noop);
-    let mut edit = egui::TextEdit::singleline(text)
-        .frame(false)
-        .hint_text(opts.hint)
-        .desired_width(opts.width.unwrap_or(f32::INFINITY))
-        .margin(vec2(10.0, 7.0));
-    if opts.mono {
-        edit = edit.font(egui::TextStyle::Monospace);
-    }
-    if let Some(limit) = opts.char_limit {
-        edit = edit.char_limit(limit);
-    }
-    let response = edit.show(ui).response;
+    let pad = egui::Margin::symmetric(10.0, 7.0);
+    let frame = egui::Frame::none().inner_margin(pad).show(ui, |ui| {
+        let line = theme::MIN_TARGET - pad.sum().y;
+        let inner_w = opts
+            .width
+            .map_or(ui.available_width(), |w| w - pad.sum().x)
+            .max(20.0);
+        let mut edit = egui::TextEdit::singleline(text)
+            .frame(false)
+            .hint_text(opts.hint)
+            .desired_width(inner_w);
+        if opts.mono {
+            edit = edit.font(egui::TextStyle::Monospace);
+        }
+        if let Some(limit) = opts.char_limit {
+            edit = edit.char_limit(limit);
+        }
+        // Altura fixa de uma linha: não estica com a altura da linha pai.
+        ui.allocate_ui(vec2(inner_w, line), |ui| edit.show(ui).response)
+            .inner
+    });
+    let response = frame.inner;
+    let outer = frame.response.rect;
     let focused = response.has_focus();
     let (stroke, ring) = if opts.invalid {
         (Stroke::new(1.5_f32, theme::pal().danger), false)
     } else if focused {
         (Stroke::new(1.5_f32, theme::pal().accent), true)
     } else if response.hovered() {
-        (Stroke::new(1.0_f32, theme::pal().fill_3), false)
+        (Stroke::new(1.0_f32, theme::pal().fill_4), false)
     } else {
-        (Stroke::new(1.0_f32, theme::pal().card_stroke), false)
+        (Stroke::new(1.0_f32, theme::pal().fill_3), false)
     };
-    let rect = response.rect;
+    let rect = outer;
     ui.painter().set(
         background,
         egui::epaint::RectShape::new(
