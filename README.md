@@ -166,6 +166,20 @@ Confira os arquivos com o `SHA256SUMS` (PowerShell:
 ainda não são assinados, então o SmartScreen pode avisar na primeira vez
 ("Mais informações › Executar assim mesmo").
 
+### O que muda quando o Windows sair de "em teste"
+
+O rótulo continua até alguém testar numa máquina Windows real. O trabalho de
+preparação já está no repositório; falta a parte que depende de você:
+
+- rodar a [matriz de testes manuais](docs/WINDOWS-TESTES.md) (tela cheia
+  exclusiva vs. sem bordas, vários monitores, escala/DPI, HDR);
+- opcionalmente, obter um certificado de assinatura e cadastrar os secrets
+  da CI ([como](docs/WINDOWS-ASSINATURA.md)) — sem ele os pacotes saem sem
+  assinatura e o SmartScreen avisa;
+- publicar no winget com `scripts/winget-manifests.sh <versão>` (modelos em
+  `packaging/winget/`);
+- então remover "em teste" do README, do CHANGELOG e das notas da release.
+
 ### Use o jogo em "Tela cheia em janela" (ou "Sem bordas")
 
 O overlay é uma janela "sempre no topo". Em **tela cheia exclusiva** o jogo

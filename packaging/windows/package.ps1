@@ -11,6 +11,13 @@
 .PARAMETER SkipBuild
   Usa os .exe já compilados em target\release (não roda o cargo).
 
+  Assinatura de código (opcional): se a variável de ambiente
+  MIRAX_SIGN_THUMBPRINT trouxer o SHA-1 de um certificado do repositório do
+  usuário (Cert:\CurrentUser\My), os dois .exe, o instalador e o
+  desinstalador são assinados com o signtool (SHA-256 + carimbo de data/hora).
+  MIRAX_SIGN_TIMESTAMP_URL troca o servidor de carimbo. Sem a variável, nada
+  é assinado. Ver docs/WINDOWS-ASSINATURA.md.
+
 .EXAMPLE
   pwsh packaging/windows/package.ps1
 #>
@@ -40,7 +47,33 @@ foreach ($exe in 'mirax.exe', 'mirax-overlay.exe') {
     if (-not (Test-Path (Join-Path $Bin $exe))) { throw "não encontrado: $Bin\$exe" }
 }
 
+# --- Assinatura (opcional) ---
+$Thumb = $env:MIRAX_SIGN_THUMBPRINT
+$Stamp = if ($env:MIRAX_SIGN_TIMESTAMP_URL) { $env:MIRAX_SIGN_TIMESTAMP_URL } else { 'http://timestamp.digicert.com' }
+$SignTool = $null
+if ($Thumb) {
+    $found = Get-Command signtool.exe -ErrorAction SilentlyContinue
+    if ($found) { $SignTool = $found.Source }
+    if (-not $SignTool) {
+        $kits = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+        $SignTool = Get-ChildItem $kits -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match '\\x64\\' } |
+            Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+    }
+    if (-not $SignTool) { throw 'MIRAX_SIGN_THUMBPRINT definido, mas signtool.exe (Windows SDK) não foi encontrado' }
+    Write-Host "Assinando com o certificado $Thumb ($SignTool)"
+}
+
+function Invoke-Sign {
+    param([string[]]$Files)
+    if (-not $Thumb) { return }
+    & $SignTool sign /fd sha256 /tr $Stamp /td sha256 /sha1 $Thumb @Files
+    if ($LASTEXITCODE -ne 0) { throw "signtool falhou em: $($Files -join ', ')" }
+}
+
 New-Item -ItemType Directory -Force -Path $Dist | Out-Null
+# Assinados antes de entrar no .zip e no instalador.
+Invoke-Sign -Files (Join-Path $Bin 'mirax.exe'), (Join-Path $Bin 'mirax-overlay.exe')
 $ZipName = "mirax-$Version-x86_64-windows.zip"
 $SetupName = "mirax-$Version-x86_64-windows-setup.exe"
 
@@ -74,8 +107,15 @@ if (-not $iscc) {
     $iscc = $candidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 }
 if (-not $iscc) { throw 'ISCC.exe (Inno Setup 6) não encontrado. Instale: choco install innosetup' }
-& $iscc /Qp "/DAppVersion=$Version" "/DRepoDir=$Root" "/DBinDir=$Bin" "/DOutputDir=$Dist" `
-    (Join-Path $PSScriptRoot 'mirax.iss')
+$isccArgs = @('/Qp', "/DAppVersion=$Version", "/DRepoDir=$Root", "/DBinDir=$Bin", "/DOutputDir=$Dist")
+if ($Thumb) {
+    # O Inno assina o instalador e o desinstalador com este comando ($q = aspas,
+    # $f = arquivo). O SHA-1 não é segredo; a chave privada fica no repositório
+    # de certificados.
+    $isccArgs += '/DSigned=1'
+    $isccArgs += ('/Smirax=$q' + $SignTool + '$q sign /fd sha256 /tr ' + $Stamp + ' /td sha256 /sha1 ' + $Thumb + ' $f')
+}
+& $iscc @isccArgs (Join-Path $PSScriptRoot 'mirax.iss')
 if ($LASTEXITCODE -ne 0) { throw 'iscc falhou' }
 if (-not (Test-Path (Join-Path $Dist $SetupName))) { throw "instalador não gerado: $SetupName" }
 Write-Host "OK: dist\$SetupName"

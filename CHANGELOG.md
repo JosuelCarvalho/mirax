@@ -15,6 +15,19 @@ e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
   estilo "apenas ponto" vira Ponto, e recuo e divisão dinâmica são ignorados.
   Código com erro de digitação é recusado pela soma de verificação.
 
+- Windows: assinatura de código opcional na release. Com os secrets
+  `WINDOWS_SIGN_PFX_BASE64` e `WINDOWS_SIGN_PFX_PASSWORD`, o workflow assina
+  os dois `.exe`, o instalador e o desinstalador (signtool, SHA-256 e carimbo
+  de data/hora) e confere as assinaturas; sem eles nada muda. Veja
+  `docs/WINDOWS-ASSINATURA.md`.
+- Windows: modelos de manifesto do winget (`packaging/winget/`) e o script
+  `scripts/winget-manifests.sh`, que preenche versão, URL, data e SHA-256 a
+  partir de uma release publicada.
+- Documentação: matriz de testes manuais do Windows
+  (`docs/WINDOWS-TESTES.md`) e guia de assinatura/distribuição, com a
+  ressalva de que a licença PolyForm Noncommercial não é de código aberto
+  segundo a OSI (afeta a elegibilidade à SignPath Foundation).
+
 ## [0.1.4] - 2026-12-09
 
 ### Adicionado
