@@ -4,7 +4,8 @@
 use std::path::{Path, PathBuf};
 
 use mirax_domain::{
-    AppState, Crosshair, InputActivity, Preset, ReleaseInfo, ShortcutAction, Shortcuts, Version,
+    ActiveWindow, AppState, Crosshair, InputActivity, Preset, ReleaseInfo, ShortcutAction,
+    Shortcuts, Version,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -288,4 +289,24 @@ pub trait HotkeyReportRepository: Send + Sync {
     /// `Ok(None)`: o overlay ainda não informou nada.
     fn load(&self) -> Result<Option<HotkeyReport>, PortError>;
     fn save(&self, report: &HotkeyReport) -> Result<(), PortError>;
+}
+
+// --- Perfis por jogo --------------------------------------------------------
+
+/// Se a plataforma consegue dizer qual janela está em foco.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ActiveWindowSupport {
+    Available,
+    /// Indisponível, com o motivo para mostrar ao usuário (ex.: o compositor
+    /// não implementa o protocolo necessário).
+    Unavailable(String),
+}
+
+/// Fonte da janela em foco. As leituras são baratas e não bloqueiam: as
+/// implementações mantêm o último valor conhecido (evento ou cache curto).
+pub trait ActiveWindowSource: Send + Sync {
+    fn support(&self) -> ActiveWindowSupport;
+    /// Janela em foco agora; `None` se não houver, não for possível saber ou
+    /// o recurso estiver indisponível.
+    fn active(&self) -> Option<ActiveWindow>;
 }

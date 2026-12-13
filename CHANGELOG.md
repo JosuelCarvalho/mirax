@@ -67,6 +67,23 @@ e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
   nada muda no consumo.
 - Quatro presets embutidos com as formas novas: Anel segmentado, Anel
   pulsante, Quatro pontos e Dispersão hexagonal.
+- **Perfis por jogo.** Nova seção em Sistema: regras "programa em foco →
+  preset" (nome do processo no Windows, ex.: `cs2.exe`; `app_id` da janela no
+  Linux, ex.: `steam_app_*`; maiúsculas não importam e `*` vale por qualquer
+  trecho). A primeira regra que combina vale; sem regra (ou fora do jogo)
+  volta a mira atual do editor. Há botão para capturar a janela em foco e o
+  comando `mirax profiles` lista as regras.
+  - Quem troca a mira é o overlay, que já fica sempre aberto: ele observa a
+    janela em foco e só muda o que desenha, sem gravar nada em `state.json`
+    (a mira salva do usuário nunca é sobrescrita).
+  - Windows: `GetForegroundWindow` + nome do executável.
+  - Linux/Wayland: lista de janelas do compositor, por eventos
+    (`wlr-foreign-toplevel-management` no Sway/Hyprland e
+    `ext-foreign-toplevel-list` + `cosmic-toplevel-info` no COSMIC). No GNOME
+    e no KDE o compositor não informa a janela em foco: a seção avisa e o
+    restante do Mirax funciona normalmente.
+  - O `state.json` ganha a chave `profiles` (desligado e sem regras por
+    padrão); arquivos antigos continuam válidos.
 
 ### Alterado
 

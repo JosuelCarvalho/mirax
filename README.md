@@ -52,6 +52,11 @@ Os dois conversam apenas por um arquivo: `~/.config/mirax/state.json`.
   qualquer PNG/JPG), escuro, claro e xadrez. Arraste o cenário para testar a
   mira sobre pontos diferentes e role para aproximar; a mira fica no centro,
   como no jogo.
+- **Perfis por jogo**: associe um programa (processo no Windows, `app_id` no
+  Linux; aceita `*`) a um preset e a mira troca sozinha quando a janela vira
+  o foco, voltando à mira atual ao sair. No Linux exige compositor que
+  informe a lista de janelas (COSMIC, Sway, Hyprland); no GNOME e no KDE o
+  editor avisa que o recurso não está disponível.
 - **Iniciar com a sessão** (autostart XDG).
 - Overlay **click-through**: o mouse atravessa a mira.
 - **Ícone na bandeja** (área de status do COSMIC): feche o editor e a mira
@@ -262,6 +267,7 @@ normalmente, só sem o ícone.
 | `mirax stop`            | Encerra o overlay (de forma limpa; SIGTERM só se não sair em ~1 s). |
 | `mirax code`            | Imprime o código de partilha (`MRX1-…`) da mira atual.      |
 | `mirax import <código>` | Aplica a mira de um código de partilha.                     |
+| `mirax profiles`        | Lista as regras de perfis por jogo.                         |
 | `mirax -h`, `--help`    | Mostra a ajuda.                                             |
 | `mirax -V`, `--version` | Mostra a versão.                                            |
 

@@ -8,14 +8,15 @@ use std::{
 };
 
 use mirax_application::{
-    Autostart, CheckForUpdates, ConfigureUpdates, ControlOverlay, CrosshairRenderer, CyclePresets,
-    EditCrosshair, HotkeyReportRepository, InputAvailability, InstallUpdate, LinkOpener,
-    ManagePresets, OverlayProcess, PresetRepository, PreviewBackgrounds, ShareCodec,
-    ShareCrosshair, StateRepository, ToggleVisibility, UpdatePrefsRepository,
+    ActiveWindowSource, Autostart, CheckForUpdates, ConfigureUpdates, ControlOverlay,
+    CrosshairRenderer, CyclePresets, EditCrosshair, HotkeyReportRepository, InputAvailability,
+    InstallUpdate, LinkOpener, ManagePresets, ManageProfiles, OverlayProcess, PresetRepository,
+    PreviewBackgrounds, ShareCodec, ShareCrosshair, StateRepository, ToggleVisibility,
+    UpdatePrefsRepository,
 };
 use mirax_domain::Version;
 use mirax_infrastructure::{
-    legacy, AppPaths, Base64ShareCodec, GitHubReleaseSource, ImageCrateLoader,
+    active_window, legacy, AppPaths, Base64ShareCodec, GitHubReleaseSource, ImageCrateLoader,
     JsonHotkeyReportRepository, JsonPresetRepository, JsonStateRepository,
     JsonUpdatePrefsRepository, PidFileOverlayProcess, SelfUpdater, SteamScreenshotFinder,
     SystemClock, TinySkiaRenderer,
@@ -43,6 +44,10 @@ pub struct Services {
     pub cycle_presets: Arc<CyclePresets>,
     /// Situação dos atalhos globais, publicada pelo overlay.
     pub hotkey_report: Arc<dyn HotkeyReportRepository>,
+    pub profiles: Arc<ManageProfiles>,
+    /// Janela em foco (usada só para "capturar" um programa ao criar regras;
+    /// quem aplica os perfis é o overlay).
+    pub active_window: Arc<dyn ActiveWindowSource>,
 }
 
 impl Services {
@@ -87,6 +92,8 @@ impl Services {
         Self {
             edit: Arc::new(EditCrosshair::new(state_repo.clone())),
             cycle_presets: Arc::new(CyclePresets::new(state_repo.clone(), presets.clone())),
+            profiles: Arc::new(ManageProfiles::new(state_repo.clone())),
+            active_window: active_window::open(),
             visibility: Arc::new(ToggleVisibility::new(state_repo)),
             presets,
             hotkey_report: Arc::new(JsonHotkeyReportRepository::new(paths.hotkeys_file.clone())),

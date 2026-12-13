@@ -53,14 +53,15 @@ use std::time::Duration;
 
 use mirax_application::{
     CheckForUpdates, CrosshairRenderer, CyclePresets, EditCrosshair, EditorLauncher, GlobalHotkeys,
-    InstallUpdate, LinkOpener, ManagePresets, OpenEditor, PresetRepository, RunShortcuts,
-    StateRepository, ToggleVisibility,
+    InstallUpdate, LinkOpener, ManagePresets, OpenEditor, PresetRepository, ResolveGameProfile,
+    RunShortcuts, StateRepository, ToggleVisibility,
 };
 use mirax_domain::{AppState, Version};
 use mirax_infrastructure::{
-    legacy, AppPaths, FileChangeDetector, GitHubReleaseSource, JsonHotkeyReportRepository,
-    JsonPresetRepository, JsonStateRepository, JsonUpdatePrefsRepository, PidFile,
-    ProcessEditorLauncher, SelfUpdater, SystemClock, TinySkiaRenderer,
+    active_window, legacy, AppPaths, FileChangeDetector, GitHubReleaseSource,
+    JsonHotkeyReportRepository, JsonPresetRepository, JsonStateRepository,
+    JsonUpdatePrefsRepository, PidFile, ProcessEditorLauncher, SelfUpdater, SystemClock,
+    TinySkiaRenderer,
 };
 
 use controller::{ChangeSource, OverlayController, StateObserver};
@@ -180,9 +181,17 @@ fn build_controller(
     renderer: Arc<dyn CrosshairRenderer>,
 ) -> OverlayController {
     let changes = Box::new(FileChangeDetector::new(paths.state_file.clone()));
+    // Perfis por jogo: a observação da janela em foco roda aqui, no overlay
+    // (o processo sempre vivo). A fonte só abre conexão/consulta o sistema
+    // quando o recurso está ligado em `state.json`.
+    let profiles = ResolveGameProfile::new(
+        Arc::new(JsonPresetRepository::new(paths.presets_file.clone())),
+        active_window::open(),
+    );
     // Mira dinâmica: a fonte de entrada só é criada se o usuário a ligar.
     // O relógio das animações é o do controlador (o mesmo do pulso).
     OverlayController::new(EditCrosshair::new(repo), renderer, changes)
+        .with_profiles(profiles)
         .with_dynamic(Box::new(mirax_infrastructure::open_input_source))
 }
 

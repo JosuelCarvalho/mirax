@@ -3,8 +3,8 @@
 //! campos ausentes recebem o valor padrão (`#[serde(default)]`).
 
 use mirax_domain::{
-    AppState, Arms, Crosshair, CrosshairStyle, DynamicCrosshair, Offset, Outline, OverlayState,
-    Preset, Pulse, Rgb, Shortcut, Shortcuts,
+    AppState, Arms, Crosshair, CrosshairStyle, DynamicCrosshair, GameProfiles, Offset, Outline,
+    OverlayState, Preset, ProfileRule, Pulse, Rgb, Shortcut, Shortcuts,
 };
 use serde::{Deserialize, Serialize};
 
@@ -280,6 +280,50 @@ impl From<ShortcutsDto> for Shortcuts {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProfileRuleDto {
+    pub pattern: String,
+    pub preset: String,
+}
+
+/// Perfis por jogo. Ausente em `state.json` antigos (anteriores à 0.2):
+/// `#[serde(default)]` no campo de `StateDto` cai no padrão (desligado, sem regras).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProfilesDto {
+    pub enabled: bool,
+    pub rules: Vec<ProfileRuleDto>,
+}
+
+impl From<&GameProfiles> for ProfilesDto {
+    fn from(p: &GameProfiles) -> Self {
+        Self {
+            enabled: p.enabled,
+            rules: p
+                .rules
+                .iter()
+                .map(|r| ProfileRuleDto {
+                    pattern: r.pattern.clone(),
+                    preset: r.preset.clone(),
+                })
+                .collect(),
+        }
+    }
+}
+
+impl From<ProfilesDto> for GameProfiles {
+    fn from(d: ProfilesDto) -> Self {
+        GameProfiles {
+            enabled: d.enabled,
+            rules: d
+                .rules
+                .into_iter()
+                .map(|r| ProfileRule::new(r.pattern, r.preset))
+                .collect(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StateDto {
@@ -288,6 +332,7 @@ pub struct StateDto {
     pub overlay: OverlayDto,
     pub dynamic: DynamicDto,
     pub shortcuts: ShortcutsDto,
+    pub profiles: ProfilesDto,
 }
 
 impl From<&AppState> for StateDto {
@@ -300,6 +345,7 @@ impl From<&AppState> for StateDto {
             },
             dynamic: s.dynamic.into(),
             shortcuts: (&s.shortcuts).into(),
+            profiles: (&s.profiles).into(),
         }
     }
 }
@@ -313,6 +359,7 @@ impl From<StateDto> for AppState {
             },
             dynamic: d.dynamic.into(),
             shortcuts: d.shortcuts.into(),
+            profiles: d.profiles.into(),
         }
     }
 }

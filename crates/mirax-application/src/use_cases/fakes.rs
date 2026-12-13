@@ -3,11 +3,14 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
-use mirax_domain::{AppState, Preset, ReleaseInfo, ShortcutAction, Shortcuts, Version};
+use mirax_domain::{
+    ActiveWindow, AppState, Preset, ReleaseInfo, ShortcutAction, Shortcuts, Version,
+};
 
 use crate::ports::{
-    Clock, GlobalHotkeys, HotkeyReport, HotkeyReportRepository, PortError, PresetRepository,
-    StateRepository, UpdatePrefs, UpdatePrefsRepository,
+    ActiveWindowSource, ActiveWindowSupport, Clock, GlobalHotkeys, HotkeyReport,
+    HotkeyReportRepository, PortError, PresetRepository, StateRepository, UpdatePrefs,
+    UpdatePrefsRepository,
 };
 
 #[derive(Default)]
@@ -139,5 +142,32 @@ impl HotkeyReportRepository for InMemoryReport {
     fn save(&self, report: &HotkeyReport) -> Result<(), PortError> {
         *self.0.lock().unwrap() = Some(report.clone());
         Ok(())
+    }
+}
+
+/// Janela em foco controlável pelo teste.
+pub struct FakeActiveWindow {
+    window: Mutex<Option<ActiveWindow>>,
+    support: ActiveWindowSupport,
+}
+
+impl FakeActiveWindow {
+    pub fn new(id: Option<&str>) -> Self {
+        Self {
+            window: Mutex::new(id.map(|id| ActiveWindow::new(id, ""))),
+            support: ActiveWindowSupport::Available,
+        }
+    }
+    pub fn focus(&self, id: Option<&str>) {
+        *self.window.lock().unwrap() = id.map(|id| ActiveWindow::new(id, ""));
+    }
+}
+
+impl ActiveWindowSource for FakeActiveWindow {
+    fn support(&self) -> ActiveWindowSupport {
+        self.support.clone()
+    }
+    fn active(&self) -> Option<ActiveWindow> {
+        self.window.lock().unwrap().clone()
     }
 }

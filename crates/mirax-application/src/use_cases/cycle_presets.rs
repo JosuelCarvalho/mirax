@@ -108,4 +108,20 @@ mod tests {
         );
         assert!(!repo.load().unwrap().overlay.visible);
     }
+
+    #[test]
+    fn cycling_with_game_profiles_only_changes_the_saved_crosshair() {
+        let (repo, uc) = setup();
+        let mut s = repo.load().unwrap();
+        s.profiles.enabled = true;
+        s.profiles.add_rule("cs2.exe", "Qualquer").unwrap();
+        repo.save(&s).unwrap();
+        let first = uc.execute(Direction::Next).unwrap();
+        let saved = repo.load().unwrap().crosshair;
+        // O ciclo segue a mira salva (nunca a do perfil) e preserva as regras.
+        let second = uc.execute(Direction::Next).unwrap();
+        assert_ne!(first, second);
+        assert_ne!(repo.load().unwrap().crosshair, saved);
+        assert_eq!(repo.load().unwrap().profiles, s.profiles);
+    }
 }

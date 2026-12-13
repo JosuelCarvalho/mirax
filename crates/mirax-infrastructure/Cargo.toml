@@ -23,5 +23,14 @@ flate2.workspace = true
 tar.workspace = true
 zbus.workspace = true
 
+# Janela em foco no Wayland (wlr-foreign-toplevel-management): o mesmo sctk
+# do overlay, só pelos reexports de `wayland-client` e dos protocolos wlr.
+[target.'cfg(target_os = "linux")'.dependencies]
+smithay-client-toolkit.workspace = true
+# Gera os bindings do protocolo cosmic-toplevel-info (COSMIC).
+wayland-scanner.workspace = true
+wayland-backend.workspace = true
+wayland-client.workspace = true
+
 [target.'cfg(windows)'.dependencies]
 windows-sys.workspace = true

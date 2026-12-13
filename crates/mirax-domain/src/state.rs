@@ -1,4 +1,6 @@
-use crate::{crosshair::Crosshair, dynamic::DynamicCrosshair, shortcut::Shortcuts};
+use crate::{
+    crosshair::Crosshair, dynamic::DynamicCrosshair, profile::GameProfiles, shortcut::Shortcuts,
+};
 
 /// Estado do overlay na tela.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -12,7 +14,7 @@ impl Default for OverlayState {
     }
 }
 
-/// Agregado persistido: a mira ativa + o estado do overlay.
+/// Agregado persistido: a mira ativa + o estado do overlay + os perfis por jogo.
 /// É o contrato compartilhado entre o editor e o overlay.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct AppState {
@@ -22,6 +24,7 @@ pub struct AppState {
     pub dynamic: DynamicCrosshair,
     /// Atalhos globais (o overlay os registra no sistema).
     pub shortcuts: Shortcuts,
+    pub profiles: GameProfiles,
 }
 
 impl AppState {
@@ -29,6 +32,7 @@ impl AppState {
         Self {
             crosshair: self.crosshair.sanitized(),
             dynamic: self.dynamic.sanitized(),
+            profiles: self.profiles.sanitized(),
             ..self
         }
     }

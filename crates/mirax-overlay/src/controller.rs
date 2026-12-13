@@ -12,6 +12,12 @@
 //! Um único relógio ([`AnimationClock`]), um único cálculo ([`expansion`])
 //! e uma única regra de agendamento ([`next_delay`]) servem às duas.
 //!
+//! Os *perfis por jogo* escolhem a **mira efetiva** (preset da regra que
+//! casa com a janela em foco, ou a mira padrão do estado), só em memória.
+//! Toda a cadeia abaixo (expansão do pulso, tamanho da superfície, gap da
+//! mira dinâmica e renderização) usa a mira efetiva, nunca `state.crosshair`
+//! diretamente.
+//!
 //! [`expansion`]: OverlayController::expansion
 //! [`next_delay`]: OverlayController::next_delay
 
@@ -21,9 +27,9 @@ use std::time::Duration;
 
 use mirax_application::{
     AnimationClock, CrosshairRenderer, EditCrosshair, InputActivitySource, InputAvailability,
-    MonotonicClock,
+    MonotonicClock, ResolveGameProfile,
 };
-use mirax_domain::{pulse, AppState, DynamicAnimator, Param};
+use mirax_domain::{pulse, ActiveWindow, AppState, Crosshair, DynamicAnimator, Param};
 
 use crate::frame::Frame;
 
@@ -74,6 +80,12 @@ pub struct OverlayController {
     canvas: Option<u32>,
     /// Expansão total (já quantizada) do último quadro entregue.
     last_expansion: Cell<f32>,
+    /// Perfis por jogo; `None` = recurso não montado neste processo.
+    profiles: Option<ResolveGameProfile>,
+    /// Mira realmente exibida: a do preset da regra que casa com a janela em
+    /// foco, ou a mira padrão de `current`. Nunca é gravada em disco.
+    effective: Crosshair,
+    last_window: Option<ActiveWindow>,
 }
 
 impl OverlayController {
@@ -89,6 +101,7 @@ impl OverlayController {
             AppState::default()
         });
         Self {
+            effective: current.crosshair.clone(),
             edit,
             renderer,
             changes,
@@ -99,7 +112,52 @@ impl OverlayController {
             dynamic_px: 0.0,
             canvas: None,
             last_expansion: Cell::new(0.0),
+            profiles: None,
+            last_window: None,
         }
+    }
+
+    /// Liga os perfis por jogo: a mira exibida passa a seguir a janela em foco.
+    pub fn with_profiles(mut self, profiles: ResolveGameProfile) -> Self {
+        self.profiles = Some(profiles);
+        self.refresh_effective();
+        self.refresh_dynamic();
+        self
+    }
+
+    /// Recalcula a mira efetiva; `true` se ela mudou. Só consulta o preset
+    /// (arquivo) quando o estado ou a janela em foco mudaram.
+    fn refresh_effective(&mut self) -> bool {
+        let resolved = match &self.profiles {
+            Some(profiles) => {
+                // Recurso desligado: nem pergunta pela janela (zero custo).
+                self.last_window = if self.current.profiles.enabled {
+                    profiles.active_window()
+                } else {
+                    None
+                };
+                profiles
+                    .resolve(&self.current, self.last_window.as_ref())
+                    .crosshair
+            }
+            None => self.current.crosshair.clone(),
+        };
+        let changed = resolved != self.effective;
+        self.effective = resolved;
+        changed
+    }
+
+    /// Só a janela em foco mudou? (leitura barata, a cada tique)
+    fn window_changed(&self) -> bool {
+        match &self.profiles {
+            Some(p) if self.current.profiles.enabled => p.active_window() != self.last_window,
+            _ => false,
+        }
+    }
+
+    /// Mira efetivamente exibida (perfil do jogo em foco ou a padrão).
+    pub fn effective_crosshair(&self) -> &Crosshair {
+        &self.effective
     }
 
     /// Troca o relógio das animações (testes).
@@ -133,7 +191,7 @@ impl OverlayController {
 
     /// Pulso ligado e com efeito na mira atual.
     fn pulse_active(&self) -> bool {
-        pulse::is_active(&self.current.crosshair)
+        pulse::is_active(&self.effective)
     }
 
     /// Mira dinâmica ligada, com suporte neste overlay e efeito no estilo
@@ -141,7 +199,7 @@ impl OverlayController {
     fn dynamic_active(&self) -> bool {
         self.dynamic.is_some()
             && self.current.dynamic.enabled
-            && self.current.crosshair.style.uses(Param::Gap)
+            && self.effective.style.uses(Param::Gap)
     }
 
     /// Expansão máxima que as animações ligadas podem somar, em pixels.
@@ -159,7 +217,7 @@ impl OverlayController {
         if !self.current.overlay.visible {
             return 0.0;
         }
-        let c = &self.current.crosshair;
+        let c = &self.effective;
         let t = self.clock.elapsed().as_secs_f32();
         pulse::quantize_px(c, pulse::expansion_px(c, t) + self.dynamic_px)
     }
@@ -168,9 +226,7 @@ impl OverlayController {
     pub fn frame(&self) -> Frame {
         let expansion = self.expansion();
         self.last_expansion.set(expansion);
-        let image = self
-            .renderer
-            .render_expanded(&self.current.crosshair, expansion);
+        let image = self.renderer.render_expanded(&self.effective, expansion);
         let frame = if self.current.overlay.visible {
             Frame::from_rgba_premultiplied(image.width, image.height, &image.rgba)
         } else {
@@ -212,7 +268,7 @@ impl OverlayController {
         }
         let dynamic_max = self.dynamic_max_px();
         if dynamic_max > 0.0 {
-            let c = &self.current.crosshair;
+            let c = &self.effective;
             let widest = pulse::max_expansion_px(c) + dynamic_max;
             let image = self.renderer.render_expanded(c, widest);
             self.canvas = (image.width == image.height).then_some(image.width);
@@ -272,28 +328,35 @@ impl OverlayController {
         Some(self.frame())
     }
 
-    /// Verifica alterações. Devolve um novo quadro apenas se o estado
-    /// efetivamente mudou; erros de leitura (ex.: arquivo sendo gravado)
-    /// mantêm o estado anterior.
+    /// Verifica alterações no arquivo de estado e na janela em foco. Devolve
+    /// um novo quadro apenas se algo visível mudou; erros de leitura (ex.:
+    /// arquivo sendo gravado) mantêm o estado anterior. Quando a mira
+    /// efetiva muda, o tamanho da superfície e a mira dinâmica são
+    /// recalculados em cima da nova mira.
     pub fn poll(&mut self) -> Option<Frame> {
-        if !self.changes.changed() {
-            return None;
-        }
-        match self.edit.current() {
-            Ok(state) if state != self.current => {
-                self.current = state;
-                self.refresh_dynamic();
-                for observer in &mut self.observers {
-                    observer.state_changed(&self.current);
+        let mut state_changed = false;
+        if self.changes.changed() {
+            match self.edit.current() {
+                Ok(state) if state != self.current => {
+                    self.current = state;
+                    state_changed = true;
+                    for observer in &mut self.observers {
+                        observer.state_changed(&self.current);
+                    }
                 }
-                Some(self.frame())
-            }
-            Ok(_) => None,
-            Err(e) => {
-                eprintln!("mirax-overlay: falha ao recarregar o estado ({e}); mantendo o anterior");
-                None
+                Ok(_) => {}
+                Err(e) => eprintln!(
+                    "mirax-overlay: falha ao recarregar o estado ({e}); mantendo o anterior"
+                ),
             }
         }
+        let effective_changed =
+            (state_changed || self.window_changed()) && self.refresh_effective();
+        if state_changed || effective_changed {
+            self.refresh_dynamic();
+            return Some(self.frame());
+        }
+        None
     }
 }
 
@@ -843,5 +906,256 @@ mod tests {
         set_clock(&d, 1500);
         assert!(d.ctl.animate().is_none());
         assert_eq!(d.ctl.next_delay(POLL), POLL);
+    }
+
+    // --- perfis por jogo ---
+
+    use mirax_application::{ActiveWindowSource, ActiveWindowSupport, PresetRepository};
+    use mirax_domain::{ActiveWindow, Preset};
+
+    /// Janela em foco controlada pelo teste.
+    #[derive(Default)]
+    struct FakeWindow(Mutex<Option<ActiveWindow>>);
+    impl FakeWindow {
+        fn focus(&self, id: Option<&str>) {
+            *self.0.lock().unwrap() = id.map(|id| ActiveWindow::new(id, ""));
+        }
+    }
+    impl ActiveWindowSource for FakeWindow {
+        fn support(&self) -> ActiveWindowSupport {
+            ActiveWindowSupport::Available
+        }
+        fn active(&self) -> Option<ActiveWindow> {
+            self.0.lock().unwrap().clone()
+        }
+    }
+
+    struct UserPresets(Vec<Preset>);
+    impl PresetRepository for UserPresets {
+        fn list(&self) -> Result<Vec<Preset>, PortError> {
+            Ok(self.0.clone())
+        }
+        fn save(&self, _: &Preset) -> Result<(), PortError> {
+            Ok(())
+        }
+        fn delete(&self, _: &str) -> Result<(), PortError> {
+            Ok(())
+        }
+    }
+
+    /// Renderizador que expõe a espessura da mira no tamanho da imagem.
+    struct WidthRenderer;
+    impl CrosshairRenderer for WidthRenderer {
+        fn render(&self, c: &Crosshair) -> RenderedImage {
+            let n = c.thickness as u32;
+            RenderedImage {
+                width: n,
+                height: 1,
+                rgba: vec![255; (n * 4) as usize],
+            }
+        }
+    }
+
+    fn profile_setup() -> (
+        Arc<MemRepo>,
+        Arc<Mutex<bool>>,
+        Arc<FakeWindow>,
+        OverlayController,
+    ) {
+        let repo = Arc::new(MemRepo::default());
+        let mut state = AppState::default();
+        state.crosshair.thickness = 2.0;
+        state.profiles.enabled = true;
+        state.profiles.add_rule("cs2.exe", "Grossa").unwrap();
+        repo.save(&state).unwrap();
+
+        let thick = Crosshair {
+            thickness: 5.0,
+            ..Crosshair::default()
+        };
+        let window = Arc::new(FakeWindow::default());
+        let flag = Arc::new(Mutex::new(false));
+        let ctl = OverlayController::new(
+            EditCrosshair::new(repo.clone()),
+            Arc::new(WidthRenderer),
+            Box::new(Flag(flag.clone())),
+        )
+        .with_profiles(ResolveGameProfile::new(
+            Arc::new(UserPresets(vec![Preset::user("Grossa", thick)])),
+            window.clone(),
+        ));
+        (repo, flag, window, ctl)
+    }
+
+    #[test]
+    fn focus_change_switches_crosshair_and_back() {
+        let (repo, _, window, mut ctl) = profile_setup();
+        assert_eq!(ctl.frame().size(), (2, 1));
+        assert!(ctl.poll().is_none());
+
+        window.focus(Some("CS2.exe"));
+        assert_eq!(ctl.poll().expect("troca de mira").size(), (5, 1));
+        assert!(ctl.poll().is_none(), "sem mudança, sem novo quadro");
+
+        window.focus(Some("firefox"));
+        assert_eq!(ctl.poll().expect("volta ao padrão").size(), (2, 1));
+        // Nada foi gravado: a mira padrão do usuário segue intacta.
+        assert_eq!(repo.load().unwrap().crosshair.thickness, 2.0);
+    }
+
+    #[test]
+    fn disabling_the_feature_restores_default_crosshair() {
+        let (repo, flag, window, mut ctl) = profile_setup();
+        window.focus(Some("cs2.exe"));
+        ctl.poll();
+        assert_eq!(ctl.frame().size(), (5, 1));
+
+        let mut s = repo.load().unwrap();
+        s.profiles.enabled = false;
+        repo.save(&s).unwrap();
+        *flag.lock().unwrap() = true;
+        assert_eq!(ctl.poll().unwrap().size(), (2, 1));
+    }
+
+    #[test]
+    fn editing_the_state_while_in_game_keeps_the_profile() {
+        let (repo, flag, window, mut ctl) = profile_setup();
+        window.focus(Some("cs2.exe"));
+        ctl.poll();
+
+        let mut s = repo.load().unwrap();
+        s.overlay.visible = false;
+        repo.save(&s).unwrap();
+        *flag.lock().unwrap() = true;
+        let frame = ctl.poll().expect("visibilidade mudou");
+        assert_eq!(frame.size(), (5, 1));
+    }
+
+    // --- perfis por jogo + pulso + mira dinâmica (mesmo pipeline) ---
+
+    fn pulsing(amplitude: f32) -> Crosshair {
+        Crosshair {
+            antialias: true,
+            pulse: Pulse {
+                enabled: true,
+                period: 2.0,
+                amplitude,
+            },
+            ..Crosshair::default()
+        }
+    }
+
+    struct ProfDyn {
+        window: Arc<FakeWindow>,
+        clock: Arc<ManualClock>,
+        ctl: OverlayController,
+    }
+
+    /// Mira padrão SEM pulso; a regra `cs2.exe` troca para uma mira COM pulso
+    /// (4 px). Renderizador de tamanho variável (`GapRenderer`).
+    fn profile_pulse_setup(dynamic: bool) -> ProfDyn {
+        let repo = Arc::new(MemRepo::default());
+        let mut s = AppState {
+            dynamic: DynamicCrosshair {
+                enabled: dynamic,
+                intensity: 10.0,
+                return_ms: 400,
+            },
+            ..AppState::default()
+        };
+        s.crosshair.antialias = true;
+        s.profiles.enabled = true;
+        s.profiles.add_rule("cs2.exe", "Pulsante").unwrap();
+        repo.save(&s).unwrap();
+        let window = Arc::new(FakeWindow::default());
+        let clock = Arc::new(ManualClock(Mutex::new(Duration::from_secs(1))));
+        let ctl = OverlayController::new(
+            EditCrosshair::new(repo),
+            Arc::new(GapRenderer),
+            Box::new(Flag(Arc::new(Mutex::new(false)))),
+        )
+        .with_clock(clock.clone())
+        .with_profiles(ResolveGameProfile::new(
+            Arc::new(UserPresets(vec![Preset::user("Pulsante", pulsing(4.0))])),
+            window.clone(),
+        ))
+        .with_dynamic(Box::new(|| {
+            Box::new(FakeSource(Arc::new(Mutex::new(InputActivity::IDLE))))
+        }));
+        ProfDyn { window, clock, ctl }
+    }
+
+    #[test]
+    fn profile_crosshair_goes_through_the_pulse_pipeline() {
+        let mut d = profile_pulse_setup(false);
+        // Fora do jogo: sem pulso, sem animação, agenda ociosa.
+        assert_eq!(d.ctl.expansion(), 0.0);
+        assert_eq!(d.ctl.next_delay(POLL), POLL);
+        assert!(d.ctl.animate().is_none());
+        let rest = d.ctl.frame().size();
+
+        // Entra no jogo: a mira do perfil tem pulso; a expansão (t = 1 s, meio
+        // ciclo) e o agendamento passam a segui-la, e o quadro cresce.
+        d.window.focus(Some("CS2.exe"));
+        let frame = d.ctl.poll().expect("perfil troca a mira");
+        assert!(d.ctl.effective_crosshair().pulse.enabled);
+        assert_eq!(d.ctl.expansion(), 4.0);
+        assert_eq!(d.ctl.next_delay(POLL), ANIMATION_INTERVAL);
+        assert!(frame.size().0 > rest.0);
+
+        // Sai do jogo: volta a mira sem pulso, expansão zero e agenda ociosa.
+        d.window.focus(Some("firefox"));
+        let back = d.ctl.poll().expect("volta ao padrão");
+        assert_eq!(back.size(), rest);
+        assert_eq!(d.ctl.expansion(), 0.0);
+        assert_eq!(d.ctl.next_delay(POLL), POLL);
+        assert!(d.ctl.animate().is_none());
+    }
+
+    #[test]
+    fn profile_crosshair_sets_canvas_and_dynamic_gap() {
+        let mut d = profile_pulse_setup(true);
+        // Padrão sem pulso + dinâmica 10 px: superfície 2 * (10 + 10).
+        let rest = d.ctl.frame().size();
+        assert_eq!(rest, (40, 40));
+
+        // Perfil com pulso de 4 px: a superfície fixa passa a cobrir 4 + 10.
+        d.window.focus(Some("cs2.exe"));
+        let in_game = d.ctl.poll().expect("troca de mira").size();
+        assert_eq!(in_game, (48, 48));
+        assert_eq!(d.ctl.expansion(), 4.0); // pulso (t = 1 s), dinâmica em repouso
+                                            // O tamanho segue constante a cada quadro de animação.
+        for ms in (0..3000u64).step_by(100) {
+            set_clock_ms(&d.clock, ms);
+            assert_eq!(d.ctl.frame().size(), in_game, "em t = {ms} ms");
+        }
+
+        // Volta: superfície encolhe de novo ao tamanho do padrão.
+        d.window.focus(None);
+        assert_eq!(d.ctl.poll().expect("volta").size(), rest);
+    }
+
+    #[test]
+    fn cycling_presets_in_game_keeps_the_profile_crosshair_on_screen() {
+        // Limite conhecido: trocar de preset (atalho/bandeja) grava a mira
+        // salva, mas a tela segue com a do perfil até sair do jogo.
+        let (repo, flag, window, mut ctl) = profile_setup();
+        window.focus(Some("cs2.exe"));
+        ctl.poll();
+        assert_eq!(ctl.frame().size(), (5, 1));
+
+        let mut s = repo.load().unwrap();
+        s.crosshair.thickness = 3.0; // o que um "próximo preset" gravaria
+        repo.save(&s).unwrap();
+        *flag.lock().unwrap() = true;
+        ctl.poll();
+        assert_eq!(ctl.frame().size(), (5, 1), "segue a mira do perfil");
+
+        window.focus(Some("firefox"));
+        assert_eq!(ctl.poll().expect("sai do jogo").size(), (3, 1));
+    }
+
+    fn set_clock_ms(clock: &ManualClock, ms: u64) {
+        *clock.0.lock().unwrap() = Duration::from_millis(ms);
     }
 }

@@ -205,6 +205,16 @@ sequenceDiagram
 4. A superfície do overlay é `Layer::Overlay`, centralizada, sem foco de
    teclado e com região de entrada vazia (click-through).
 
+### Mira efetiva (perfis por jogo)
+
+O overlay observa a janela em foco (`ActiveWindowSource`) e, com os perfis
+ligados, `ResolveGameProfile` escolhe a **mira efetiva**: o preset da primeira
+regra que casa, ou a mira de `state.json`. Ela vive só na memória do overlay e
+alimenta todo o pipeline do `OverlayController` (expansão do pulso, tamanho
+fixo da superfície, espaçamento da mira dinâmica e renderização); quando muda,
+o tamanho da superfície é recalculado. Trocar de preset grava a mira salva,
+mas a tela segue com a do perfil até sair do jogo.
+
 ### Ciclo de vida do overlay
 
 O processo do overlay é controlado por um **pid-file** em

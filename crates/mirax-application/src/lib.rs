@@ -10,11 +10,12 @@ pub mod use_cases;
 
 pub use error::{AppError, AppResult};
 pub use ports::{
-    AnimationClock, Autostart, Clock, CrosshairRenderer, DecodedImage, EditorLauncher,
-    GlobalHotkeys, HotkeyAvailability, HotkeyReport, HotkeyReportRepository, ImageLoader,
-    InputActivitySource, InputAvailability, InstallOutcome, LinkOpener, MonotonicClock,
-    OverlayProcess, PortError, PresetRepository, ReleaseSource, RenderedImage, ScreenshotFinder,
-    ShareCodec, StateRepository, UpdateInstaller, UpdatePrefs, UpdatePrefsRepository,
+    ActiveWindowSource, ActiveWindowSupport, AnimationClock, Autostart, Clock, CrosshairRenderer,
+    DecodedImage, EditorLauncher, GlobalHotkeys, HotkeyAvailability, HotkeyReport,
+    HotkeyReportRepository, ImageLoader, InputActivitySource, InputAvailability, InstallOutcome,
+    LinkOpener, MonotonicClock, OverlayProcess, PortError, PresetRepository, ReleaseSource,
+    RenderedImage, ScreenshotFinder, ShareCodec, StateRepository, UpdateInstaller, UpdatePrefs,
+    UpdatePrefsRepository,
 };
 pub use use_cases::{
     check_for_updates::{CheckForUpdates, CHECK_INTERVAL_SECS},
@@ -24,8 +25,10 @@ pub use use_cases::{
     edit_crosshair::EditCrosshair,
     install_update::InstallUpdate,
     manage_presets::ManagePresets,
+    manage_profiles::ManageProfiles,
     open_editor::OpenEditor,
     preview_backgrounds::PreviewBackgrounds,
+    resolve_game_profile::{ProfileResolution, ResolveGameProfile},
     run_shortcuts::{RunShortcuts, ShortcutOutcome},
     share_crosshair::ShareCrosshair,
     toggle_visibility::{ToggleVisibility, Visibility},

@@ -8,6 +8,7 @@ pub mod dynamic;
 pub mod overlay;
 pub mod position;
 pub mod presets;
+pub mod profiles;
 pub mod shape;
 pub mod share;
 pub mod shortcuts;
