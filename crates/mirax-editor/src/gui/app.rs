@@ -12,7 +12,8 @@ use super::{
     preview::PreviewPanel,
     sections::{
         color::ColorSection, cs2_pros::Cs2ProsSection, dynamic::DynamicSection, overlay, position,
-        presets::PresetsSection, shape, share::ShareSection, updates::UpdatesSection,
+        presets::PresetsSection, shape, share::ShareSection, shortcuts::ShortcutsSection,
+        updates::UpdatesSection,
     },
     sidebar::{sidebar, Section},
     theme,
@@ -56,6 +57,7 @@ pub struct EditorApp {
     cs2_pros: Cs2ProsSection,
     dynamic: DynamicSection,
     share: ShareSection,
+    shortcuts: ShortcutsSection,
     updates: UpdatesSection,
     toasts: Toasts,
     /// Marca do Mirax na barra superior (ausente se o PNG não decodificar).
@@ -104,6 +106,7 @@ impl EditorApp {
             cs2_pros: Cs2ProsSection::default(),
             dynamic: DynamicSection::default(),
             share: ShareSection::default(),
+            shortcuts: ShortcutsSection::default(),
             updates: UpdatesSection::new(&services),
             toasts,
             mark: brand::load_mark(&cc.egui_ctx),
@@ -314,6 +317,13 @@ impl EditorApp {
                 .cs2_pros
                 .ui(ui, c, &mut self.thumbnails, &mut self.toasts),
             Section::Partilhar => self.share.ui(ui, &self.services.share, c, &mut self.toasts),
+            Section::Atalhos => self.shortcuts.ui(
+                ui,
+                &mut self.state.shortcuts,
+                &self.services,
+                self.overlay_status.running,
+                &mut self.toasts,
+            ),
             Section::Overlay => {
                 overlay::ui(
                     ui,

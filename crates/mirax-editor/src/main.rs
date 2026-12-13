@@ -23,7 +23,7 @@ mod gui;
 
 use std::process::ExitCode;
 
-use mirax_application::{AppError, Visibility};
+use mirax_application::{AppError, Direction, Visibility};
 use mirax_domain::AppState;
 #[cfg(target_os = "linux")]
 use mirax_infrastructure::session_env::{self, WaylandEnv};
@@ -42,6 +42,8 @@ COMANDOS:
     toggle                   Mostra/esconde a mira
     show                     Mostra a mira
     hide                     Esconde a mira
+    next-preset              Troca para o próximo preset
+    prev-preset              Troca para o preset anterior
     start                    Inicia o overlay
     stop                     Encerra o overlay
     code                     Imprime o código de partilha da mira atual
@@ -49,10 +51,12 @@ COMANDOS:
     -h, --help               Mostra esta ajuda
     -V, --version            Mostra a versão
 
-DICA:
-    Crie um atalho personalizado no COSMIC (Configurações > Teclado >
-    Atalhos personalizados) executando `mirax toggle` para mostrar ou
-    esconder a mira durante o jogo.
+ATALHOS:
+    O overlay registra atalhos globais pelo portal do sistema, quando o
+    compositor o oferece (veja a seção Atalhos do editor). Sem o portal
+    (ex.: COSMIC), crie atalhos personalizados no compositor (COSMIC:
+    Configurações > Teclado > Atalhos personalizados) executando
+    `mirax toggle`, `mirax next-preset` e `mirax prev-preset`.
 ";
 
 #[cfg(windows)]
@@ -67,6 +71,8 @@ COMANDOS:
     toggle                   Mostra/esconde a mira
     show                     Mostra a mira
     hide                     Esconde a mira
+    next-preset              Troca para o próximo preset
+    prev-preset              Troca para o preset anterior
     start                    Inicia o overlay
     stop                     Encerra o overlay
     code                     Imprime o código de partilha da mira atual
@@ -75,9 +81,12 @@ COMANDOS:
     -V, --version            Mostra a versão
 
 ATALHOS (com o overlay em execução):
-    Win+F9                   Mostra/esconde a mira
+    Win+F9                   Mostra/esconde a mira (configurável)
+    Win+F10 / Win+Shift+F10  Próximo / anterior preset (configuráveis)
     Win+Shift+F9             Abre o editor
-    Se outro programa já usar essas teclas: Ctrl+Alt+F9 e Ctrl+Alt+Shift+F9.
+    Os atalhos configuráveis são editados na seção Atalhos do editor.
+    Se outro programa já usar Win+Shift+F9, o editor abre com
+    Ctrl+Alt+Shift+F9.
 ";
 
 /// Liga a saída ao console de quem chamou (`cmd`, PowerShell), se houver.
@@ -97,6 +106,7 @@ fn attach_parent_console() {
 enum Command {
     Gui,
     Visibility(Visibility),
+    Preset(Direction),
     Start,
     Stop,
     Code,
@@ -120,6 +130,8 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
         "toggle" => expect_no_more(Command::Visibility(Visibility::Toggle)),
         "show" => expect_no_more(Command::Visibility(Visibility::Show)),
         "hide" => expect_no_more(Command::Visibility(Visibility::Hide)),
+        "next-preset" => expect_no_more(Command::Preset(Direction::Next)),
+        "prev-preset" | "previous-preset" => expect_no_more(Command::Preset(Direction::Previous)),
         "start" => expect_no_more(Command::Start),
         "stop" => expect_no_more(Command::Stop),
         "code" => expect_no_more(Command::Code),
@@ -185,6 +197,10 @@ fn run_cli(services: &Services, command: Command) -> Result<(), AppError> {
                     "Mira oculta"
                 }
             );
+        }
+        Command::Preset(direction) => {
+            let name = services.cycle_presets.execute(direction)?;
+            println!("Preset: {name}");
         }
         Command::Start => {
             services.overlay.start()?;
@@ -287,6 +303,14 @@ mod tests {
             Ok(Command::Import("abc".into()))
         );
         assert_eq!(parse_args(&args(&["--help"])), Ok(Command::Help));
+        assert_eq!(
+            parse_args(&args(&["next-preset"])),
+            Ok(Command::Preset(Direction::Next))
+        );
+        assert_eq!(
+            parse_args(&args(&["prev-preset"])),
+            Ok(Command::Preset(Direction::Previous))
+        );
     }
 
     #[test]

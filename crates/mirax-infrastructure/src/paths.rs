@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 /// |-------------------|---------------------------------------------|-------------------------------------------|
 /// | configuração      | `~/.config/mirax/`                          | `%APPDATA%\mirax\`                        |
 /// | arquivo de PID    | `$XDG_RUNTIME_DIR/mirax-overlay.pid`        | `%LOCALAPPDATA%\mirax\mirax-overlay.pid`  |
+/// | atalhos (status)  | `$XDG_RUNTIME_DIR/mirax-hotkeys.json`       | `%LOCALAPPDATA%\mirax\mirax-hotkeys.json` |
 /// | downloads         | `~/.cache/mirax/updates/`                   | `%LOCALAPPDATA%\mirax\updates\`           |
 /// | início automático | `~/.config/autostart/mirax-overlay.desktop` | registro (`autostart_file` não é usado)   |
 #[derive(Debug, Clone)]
@@ -14,6 +15,9 @@ pub struct AppPaths {
     pub state_file: PathBuf,
     pub presets_file: PathBuf,
     pub pid_file: PathBuf,
+    /// Situação dos atalhos globais, publicada pelo overlay (estado de
+    /// execução: fica ao lado do arquivo de PID).
+    pub hotkeys_file: PathBuf,
     /// Arquivo `.desktop` do início automático (só Linux; no Windows o
     /// início automático fica no registro e este caminho não é usado).
     pub autostart_file: PathBuf,
@@ -91,6 +95,7 @@ impl AppPaths {
             presets_file: config_dir.join("presets.json"),
             updates_file: config_dir.join("updates.json"),
             update_cache_dir,
+            hotkeys_file: pid_file.with_file_name("mirax-hotkeys.json"),
             pid_file,
             autostart_file: config_root.join("autostart").join("mirax-overlay.desktop"),
             config_dir,

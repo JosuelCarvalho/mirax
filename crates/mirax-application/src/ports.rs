@@ -3,7 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
-use mirax_domain::{AppState, Crosshair, InputActivity, Preset, ReleaseInfo, Version};
+use mirax_domain::{
+    AppState, Crosshair, InputActivity, Preset, ReleaseInfo, ShortcutAction, Shortcuts, Version,
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum PortError {
@@ -191,4 +193,62 @@ pub trait InputActivitySource {
     fn availability(&self) -> InputAvailability;
     /// Lê a entrada pendente e devolve o estado atual (sem bloquear).
     fn poll(&mut self) -> InputActivity;
+}
+
+// --- Atalhos globais ---------------------------------------------------------
+
+/// O sistema oferece atalhos globais a este programa?
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HotkeyAvailability {
+    Active,
+    /// Recurso desligado; `reason` explica o motivo ao usuário.
+    Unavailable {
+        reason: String,
+    },
+}
+
+/// Situação dos atalhos globais, para mostrar na interface.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HotkeyReport {
+    pub availability: HotkeyAvailability,
+    /// Ações cujo atalho o sistema recusou (ex.: já usado por outro programa).
+    pub rejected: Vec<ShortcutAction>,
+}
+
+impl HotkeyReport {
+    pub fn active() -> Self {
+        Self {
+            availability: HotkeyAvailability::Active,
+            rejected: Vec::new(),
+        }
+    }
+
+    pub fn unavailable(reason: impl Into<String>) -> Self {
+        Self {
+            availability: HotkeyAvailability::Unavailable {
+                reason: reason.into(),
+            },
+            rejected: Vec::new(),
+        }
+    }
+}
+
+/// Registro de atalhos globais no sistema (implementado por plataforma).
+/// Vive no processo do overlay, o único sempre em execução.
+pub trait GlobalHotkeys: Send + Sync {
+    /// Situação atual (pode mudar depois de [`apply`](Self::apply), pois
+    /// alguns sistemas respondem de forma assíncrona).
+    fn report(&self) -> HotkeyReport;
+    /// Registra exatamente estes atalhos, desfazendo os anteriores.
+    /// Não bloqueia por muito tempo.
+    fn apply(&self, shortcuts: &Shortcuts);
+    /// Ações disparadas desde a última chamada.
+    fn drain_triggered(&self) -> Vec<ShortcutAction>;
+}
+
+/// Canal overlay → editor com a situação dos atalhos.
+pub trait HotkeyReportRepository: Send + Sync {
+    /// `Ok(None)`: o overlay ainda não informou nada.
+    fn load(&self) -> Result<Option<HotkeyReport>, PortError>;
+    fn save(&self, report: &HotkeyReport) -> Result<(), PortError>;
 }

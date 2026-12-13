@@ -4,7 +4,7 @@
 
 use mirax_domain::{
     AppState, Arms, Crosshair, CrosshairStyle, DynamicCrosshair, Offset, Outline, OverlayState,
-    Preset, Rgb,
+    Preset, Rgb, Shortcut, Shortcuts,
 };
 use serde::{Deserialize, Serialize};
 
@@ -176,6 +176,33 @@ impl From<DynamicCrosshair> for DynamicDto {
     }
 }
 
+/// Atalhos globais em texto (`"Ctrl+Alt+F9"`). `null` = sem atalho; campo
+/// ausente (state.json antigo) = atalho padrão; texto inválido = sem atalho.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ShortcutsDto {
+    pub toggle: Option<String>,
+    pub next_preset: Option<String>,
+    pub previous_preset: Option<String>,
+}
+
+impl Default for ShortcutsDto {
+    fn default() -> Self {
+        (&Shortcuts::default()).into()
+    }
+}
+
+impl From<&Shortcuts> for ShortcutsDto {
+    fn from(s: &Shortcuts) -> Self {
+        let text = |o: Option<Shortcut>| o.map(|s| s.to_string());
+        Self {
+            toggle: text(s.toggle),
+            next_preset: text(s.next_preset),
+            previous_preset: text(s.previous_preset),
+        }
+    }
+}
+
 impl From<DynamicDto> for DynamicCrosshair {
     fn from(d: DynamicDto) -> Self {
         DynamicCrosshair {
@@ -187,6 +214,29 @@ impl From<DynamicDto> for DynamicCrosshair {
     }
 }
 
+impl From<ShortcutsDto> for Shortcuts {
+    fn from(d: ShortcutsDto) -> Self {
+        let parse = |o: Option<String>| o.and_then(|t| t.parse().ok());
+        let mut shortcuts = Shortcuts {
+            toggle: parse(d.toggle),
+            next_preset: parse(d.next_preset),
+            previous_preset: parse(d.previous_preset),
+        };
+        // Arquivo editado à mão com combinação repetida: a primeira ação
+        // fica com ela (o registro no sistema não aceita duplicatas).
+        let seen = shortcuts;
+        for (i, a) in mirax_domain::ShortcutAction::ALL.into_iter().enumerate() {
+            let dup = mirax_domain::ShortcutAction::ALL[..i]
+                .iter()
+                .any(|&b| seen.get(b).is_some() && seen.get(b) == seen.get(a));
+            if dup {
+                let _ = shortcuts.set(a, None);
+            }
+        }
+        shortcuts
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StateDto {
@@ -194,6 +244,7 @@ pub struct StateDto {
     pub crosshair: CrosshairDto,
     pub overlay: OverlayDto,
     pub dynamic: DynamicDto,
+    pub shortcuts: ShortcutsDto,
 }
 
 impl From<&AppState> for StateDto {
@@ -205,6 +256,7 @@ impl From<&AppState> for StateDto {
                 visible: s.overlay.visible,
             },
             dynamic: s.dynamic.into(),
+            shortcuts: (&s.shortcuts).into(),
         }
     }
 }
@@ -217,6 +269,7 @@ impl From<StateDto> for AppState {
                 visible: d.overlay.visible,
             },
             dynamic: d.dynamic.into(),
+            shortcuts: d.shortcuts.into(),
         }
     }
 }

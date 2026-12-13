@@ -1,4 +1,4 @@
-use crate::{crosshair::Crosshair, dynamic::DynamicCrosshair};
+use crate::{crosshair::Crosshair, dynamic::DynamicCrosshair, shortcut::Shortcuts};
 
 /// Estado do overlay na tela.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,6 +20,8 @@ pub struct AppState {
     pub overlay: OverlayState,
     /// Mira dinâmica (opcional, desligada por padrão).
     pub dynamic: DynamicCrosshair,
+    /// Atalhos globais (o overlay os registra no sistema).
+    pub shortcuts: Shortcuts,
 }
 
 impl AppState {

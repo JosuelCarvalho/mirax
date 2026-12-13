@@ -28,6 +28,7 @@
 //! `windows-sys` é exatamente isso (sem COM, sem wrappers), compila rápido e
 //! a versão 0.59 já vem no grafo de dependências (winit).
 
+mod hotkeys;
 mod tray;
 mod window;
 
@@ -51,9 +52,6 @@ use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::HiDpi::{
     SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
 };
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    RegisterHotKey, UnregisterHotKey, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, VK_F9,
-};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, KillTimer,
     PostMessageW, RegisterClassExW, RegisterWindowMessageW, SetTimer, TranslateMessage, MSG,
@@ -62,12 +60,12 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 
-use crate::hotkeys::{self, Combo, HotkeyAction, Registration};
 use crate::tick::{self, Tick};
 use crate::tray::menu::Action;
 use crate::tray::{start_threads, Dispatch, Job, TrayCore};
 use crate::Overlay;
 
+use hotkeys::Win32Hotkeys;
 use tray::TrayIcon;
 use window::OverlayWindow;
 
@@ -269,75 +267,6 @@ impl Dispatch for JobQueue {
     }
 }
 
-/// Atalhos registrados (desfeitos ao sair).
-struct Hotkeys {
-    hwnd: HWND,
-    ids: Vec<i32>,
-}
-
-impl Hotkeys {
-    fn register(hwnd: HWND) -> Self {
-        let mut ids = Vec::new();
-        for action in HotkeyAction::ALL {
-            let result = hotkeys::register(action, |combo| {
-                // SAFETY: janela válida; id único por ação.
-                unsafe { RegisterHotKey(hwnd, action.id(), modifiers(combo), VK_F9 as u32) != 0 }
-            });
-            match result {
-                Registration::Preferred(c) => {
-                    eprintln!(
-                        "mirax-overlay: atalho {} = {}",
-                        c.label(),
-                        action.description()
-                    );
-                    ids.push(action.id());
-                }
-                Registration::Fallback(c) => {
-                    let [preferred, _] = action.candidates();
-                    eprintln!(
-                        "mirax-overlay: {} já está em uso por outro programa; usando {} para {}",
-                        preferred.label(),
-                        c.label(),
-                        action.description()
-                    );
-                    ids.push(action.id());
-                }
-                Registration::Unavailable => eprintln!(
-                    "mirax-overlay: aviso: nenhum atalho disponível para {}",
-                    action.description()
-                ),
-            }
-        }
-        Self { hwnd, ids }
-    }
-}
-
-impl Drop for Hotkeys {
-    fn drop(&mut self) {
-        for &id in &self.ids {
-            // SAFETY: atalhos registrados nesta janela.
-            unsafe { UnregisterHotKey(self.hwnd, id) };
-        }
-    }
-}
-
-fn modifiers(c: Combo) -> u32 {
-    let mut m = MOD_NOREPEAT;
-    if c.win {
-        m |= MOD_WIN;
-    }
-    if c.ctrl {
-        m |= MOD_CONTROL;
-    }
-    if c.alt {
-        m |= MOD_ALT;
-    }
-    if c.shift {
-        m |= MOD_SHIFT;
-    }
-    m
-}
-
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     match msg {
         WM_TIMER if wparam == POLL_TIMER => push(Event::Tick),
@@ -371,6 +300,7 @@ pub fn run(overlay: Overlay, poll: Duration) -> Result<(), Win32Error> {
         tray: services,
         flags,
         pid_file,
+        build_shortcuts,
     } = overlay;
 
     let class = WindowClass::register()?;
@@ -393,7 +323,8 @@ pub fn run(overlay: Overlay, poll: Duration) -> Result<(), Win32Error> {
         Err(e) => eprintln!("mirax-overlay: aviso: bandeja sem atualizações automáticas ({e})"),
     }
     let mut icon = TrayIcon::new(host.0, &core);
-    let _hotkeys = Hotkeys::register(host.0);
+    let hotkeys = Arc::new(Win32Hotkeys::new(host.0));
+    let shortcuts = build_shortcuts(hotkeys.clone());
 
     window.present(controller.frame());
     // SAFETY: janela auxiliar válida; o temporizador morre com ela.
@@ -424,6 +355,7 @@ pub fn run(overlay: Overlay, poll: Duration) -> Result<(), Win32Error> {
                     if ticks.is_multiple_of(RAISE_EVERY) {
                         window.raise();
                     }
+                    crate::shortcuts::pump(&shortcuts, &controller);
                     match tick::next(&mut controller, &pid_file, &flags.quit) {
                         Tick::Idle => {}
                         Tick::Redraw(frame) => window.present(frame),
@@ -439,14 +371,11 @@ pub fn run(overlay: Overlay, poll: Duration) -> Result<(), Win32Error> {
                     }
                 }
                 Event::Hotkey(id) => {
-                    match HotkeyAction::from_id(id) {
-                        Some(HotkeyAction::ToggleCrosshair) => {
-                            core.toggle_visibility();
-                            // Aplica já, sem esperar o próximo tique.
-                            push(Event::Tick);
-                        }
-                        Some(HotkeyAction::OpenEditor) => core.perform(Action::OpenEditor),
-                        None => {}
+                    if hotkeys.trigger(id) {
+                        core.perform(Action::OpenEditor);
+                    } else {
+                        // Executa já (pelo caso de uso), sem esperar o próximo tique.
+                        push(Event::Tick);
                     }
                     icon.sync(&core);
                 }

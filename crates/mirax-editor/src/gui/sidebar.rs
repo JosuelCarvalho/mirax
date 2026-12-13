@@ -14,6 +14,7 @@ pub enum Section {
     Presets,
     Cs2Pros,
     Partilhar,
+    Atalhos,
     Overlay,
 }
 
@@ -27,6 +28,7 @@ impl Section {
             Self::Presets => "Presets",
             Self::Cs2Pros => "CS2 Pros",
             Self::Partilhar => "Partilhar",
+            Self::Atalhos => "Atalhos",
             Self::Overlay => "Overlay",
         }
     }
@@ -40,6 +42,7 @@ impl Section {
             Self::Presets => "☰",
             Self::Cs2Pros => "🏆",
             Self::Partilhar => "🔗",
+            Self::Atalhos => "⌨",
             Self::Overlay => "🖵",
         }
     }
@@ -60,7 +63,7 @@ const GROUPS: [(&str, &[Section]); 3] = [
         "Biblioteca",
         &[Section::Presets, Section::Cs2Pros, Section::Partilhar],
     ),
-    ("Sistema", &[Section::Overlay]),
+    ("Sistema", &[Section::Atalhos, Section::Overlay]),
 ];
 
 const ROW_HEIGHT: f32 = 34.0;

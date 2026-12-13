@@ -1930,6 +1930,7 @@ dependencies = [
  "tiny-skia",
  "ureq",
  "windows-sys 0.59.0",
+ "zbus 5.19.0",
 ]
 
 [[package]]

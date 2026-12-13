@@ -8,16 +8,17 @@ use std::{
 };
 
 use mirax_application::{
-    Autostart, CheckForUpdates, ConfigureUpdates, ControlOverlay, CrosshairRenderer, EditCrosshair,
-    InputAvailability, InstallUpdate, LinkOpener, ManagePresets, OverlayProcess, PresetRepository,
-    PreviewBackgrounds, ShareCodec, ShareCrosshair, StateRepository, ToggleVisibility,
-    UpdatePrefsRepository,
+    Autostart, CheckForUpdates, ConfigureUpdates, ControlOverlay, CrosshairRenderer, CyclePresets,
+    EditCrosshair, HotkeyReportRepository, InputAvailability, InstallUpdate, LinkOpener,
+    ManagePresets, OverlayProcess, PresetRepository, PreviewBackgrounds, ShareCodec,
+    ShareCrosshair, StateRepository, ToggleVisibility, UpdatePrefsRepository,
 };
 use mirax_domain::Version;
 use mirax_infrastructure::{
     legacy, AppPaths, Base64ShareCodec, GitHubReleaseSource, ImageCrateLoader,
-    JsonPresetRepository, JsonStateRepository, JsonUpdatePrefsRepository, PidFileOverlayProcess,
-    SelfUpdater, SteamScreenshotFinder, SystemClock, TinySkiaRenderer,
+    JsonHotkeyReportRepository, JsonPresetRepository, JsonStateRepository,
+    JsonUpdatePrefsRepository, PidFileOverlayProcess, SelfUpdater, SteamScreenshotFinder,
+    SystemClock, TinySkiaRenderer,
 };
 #[cfg(not(windows))]
 use mirax_infrastructure::{DesktopFileAutostart, XdgLinkOpener};
@@ -39,6 +40,9 @@ pub struct Services {
     pub backgrounds: Arc<PreviewBackgrounds>,
     /// Verifica (sem ler eventos) se a entrada pode ser lida, para a mira dinâmica.
     pub probe_input: fn() -> InputAvailability,
+    pub cycle_presets: Arc<CyclePresets>,
+    /// Situação dos atalhos globais, publicada pelo overlay.
+    pub hotkey_report: Arc<dyn HotkeyReportRepository>,
 }
 
 impl Services {
@@ -78,10 +82,14 @@ impl Services {
         let update_prefs: Arc<dyn UpdatePrefsRepository> =
             Arc::new(JsonUpdatePrefsRepository::new(paths.updates_file.clone()));
 
+        let presets = Arc::new(ManagePresets::new(preset_repo));
+
         Self {
             edit: Arc::new(EditCrosshair::new(state_repo.clone())),
+            cycle_presets: Arc::new(CyclePresets::new(state_repo.clone(), presets.clone())),
             visibility: Arc::new(ToggleVisibility::new(state_repo)),
-            presets: Arc::new(ManagePresets::new(preset_repo)),
+            presets,
+            hotkey_report: Arc::new(JsonHotkeyReportRepository::new(paths.hotkeys_file.clone())),
             share: Arc::new(ShareCrosshair::new(codec)),
             overlay: Arc::new(ControlOverlay::new(process, autostart)),
             renderer,

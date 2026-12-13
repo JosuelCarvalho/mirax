@@ -338,15 +338,6 @@ impl TrayCore {
         }
     }
 
-    /// Alterna a visibilidade a partir do estado gravado (atalho de teclado).
-    #[cfg_attr(not(windows), allow(dead_code))]
-    pub fn toggle_visibility(&mut self) {
-        match self.services.visibility.execute(Visibility::Toggle) {
-            Ok(visible) => self.state.overlay.visible = visible,
-            Err(e) => eprintln!("mirax-overlay: não foi possível alternar a mira ({e})"),
-        }
-    }
-
     pub fn perform(&mut self, action: Action) {
         let result = match action {
             Action::OpenEditor => self.services.open_editor.execute(),
