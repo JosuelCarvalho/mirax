@@ -11,8 +11,8 @@ use super::{
     overlay_status::OverlayStatus,
     preview::PreviewPanel,
     sections::{
-        color::ColorSection, cs2_pros::Cs2ProsSection, overlay, position, presets::PresetsSection,
-        shape, share::ShareSection, updates::UpdatesSection,
+        appearance, color::ColorSection, cs2_pros::Cs2ProsSection, overlay, position,
+        presets::PresetsSection, shape, share::ShareSection, updates::UpdatesSection,
     },
     sidebar::{sidebar, Section},
     theme,
@@ -62,6 +62,11 @@ pub struct EditorApp {
     cs2_pros: Cs2ProsSection,
     share: ShareSection,
     updates: UpdatesSection,
+    /// Tema e "reduzir movimento" (persistidos nas preferências do app).
+    appearance: theme::Appearance,
+    /// Tema da barra de título já aplicado (só Windows).
+    #[cfg(windows)]
+    title_bar_dark: Option<bool>,
     toasts: Toasts,
     /// Marca do Mirax na barra superior (ausente se o PNG não decodificar).
     mark: Option<egui::TextureHandle>,
@@ -73,9 +78,11 @@ impl EditorApp {
         services: Services,
         startup_message: Option<String>,
     ) -> Self {
-        theme::apply(&cc.egui_ctx);
-        #[cfg(windows)]
-        super::title_bar::use_dark(cc);
+        let appearance = theme::Appearance {
+            theme: services.configure_updates.theme().unwrap_or_default(),
+            reduce_motion: services.configure_updates.reduce_motion().unwrap_or(false),
+        };
+        theme::init(&cc.egui_ctx, appearance);
 
         let mut toasts = Toasts::default();
         let state = match services.edit.current() {
@@ -112,6 +119,9 @@ impl EditorApp {
             cs2_pros: Cs2ProsSection::default(),
             share: ShareSection::default(),
             updates: UpdatesSection::new(&services),
+            appearance,
+            #[cfg(windows)]
+            title_bar_dark: None,
             toasts,
             mark: brand::load_mark(&cc.egui_ctx),
             services,
@@ -175,6 +185,26 @@ impl EditorApp {
                 self.state = disk.clone();
                 self.saved = disk;
             }
+        }
+    }
+
+    fn save_appearance(&mut self) {
+        let uc = &self.services.configure_updates;
+        let saved = uc
+            .set_theme(self.appearance.theme)
+            .and_then(|()| uc.set_reduce_motion(self.appearance.reduce_motion));
+        if let Err(e) = saved {
+            self.toasts
+                .error(format!("Não foi possível salvar a aparência ({e})."));
+        }
+    }
+
+    /// A barra de título nativa do Windows acompanha o tema.
+    #[cfg(windows)]
+    fn sync_title_bar(&mut self, frame: &eframe::Frame, dark: bool) {
+        if self.title_bar_dark != Some(dark) {
+            self.title_bar_dark = Some(dark);
+            super::title_bar::use_dark(frame, dark);
         }
     }
 
@@ -249,9 +279,9 @@ impl EditorApp {
 
     fn top_bar(&mut self, ctx: &egui::Context) {
         let frame = egui::Frame::none()
-            .fill(theme::BG_SIDEBAR)
+            .fill(theme::pal().sidebar)
             .inner_margin(egui::Margin::symmetric(16.0, 10.0))
-            .stroke(egui::Stroke::new(1.0_f32, theme::DIVIDER));
+            .stroke(egui::Stroke::new(1.0_f32, theme::pal().separator));
         egui::TopBottomPanel::top("barra")
             .frame(frame)
             .exact_height(56.0)
@@ -279,7 +309,7 @@ impl EditorApp {
 
     fn navigation(&mut self, ctx: &egui::Context) {
         let frame = egui::Frame::none()
-            .fill(theme::BG_SIDEBAR)
+            .fill(theme::pal().sidebar)
             .inner_margin(egui::Margin::symmetric(10.0, 4.0));
         egui::SidePanel::left("navegacao")
             .frame(frame)
@@ -295,7 +325,7 @@ impl EditorApp {
                         ui.label(
                             RichText::new(format!("Versão {}", env!("CARGO_PKG_VERSION")))
                                 .size(theme::SIZE_SMALL)
-                                .color(theme::TEXT_TERTIARY),
+                                .color(theme::pal().label_3),
                         );
                     });
                 });
@@ -303,12 +333,12 @@ impl EditorApp {
     }
 
     fn inspector(&mut self, ctx: &egui::Context) {
-        let frame = egui::Frame::none().fill(theme::BG_INSPECTOR);
+        let frame = egui::Frame::none().fill(theme::pal().grouped);
         egui::SidePanel::left("inspetor")
             .frame(frame)
             .resizable(true)
-            .default_width(440.0)
-            .width_range(380.0..=600.0)
+            .default_width(460.0)
+            .width_range(400.0..=620.0)
             .show(ctx, |ui| {
                 egui::ScrollArea::vertical()
                     .id_salt(("inspetor", self.section))
@@ -316,10 +346,10 @@ impl EditorApp {
                     .show(ui, |ui| {
                         egui::Frame::none()
                             .inner_margin(egui::Margin {
-                                left: 24.0,
-                                right: 24.0,
-                                top: 20.0,
-                                bottom: 24.0,
+                                left: theme::INSPECTOR_MARGIN,
+                                right: theme::INSPECTOR_MARGIN,
+                                top: 24.0,
+                                bottom: 28.0,
                             })
                             .show(ui, |ui| self.section_content(ui));
                     });
@@ -351,6 +381,11 @@ impl EditorApp {
                     &mut self.state.overlay,
                     &mut self.toasts,
                 );
+                if appearance::ui(ui, &mut self.appearance) {
+                    theme::set_appearance(ui.ctx(), self.appearance);
+                    ui.ctx().request_repaint();
+                    self.save_appearance();
+                }
                 self.updates.ui(ui, &self.services, &mut self.toasts);
             }
         }
@@ -358,7 +393,7 @@ impl EditorApp {
 
     fn preview(&mut self, ctx: &egui::Context) {
         let frame = egui::Frame::none()
-            .fill(theme::BG_WINDOW)
+            .fill(theme::pal().window)
             .inner_margin(egui::Margin::same(20.0));
         egui::CentralPanel::default().frame(frame).show(ctx, |ui| {
             self.preview
@@ -397,8 +432,7 @@ impl EditorApp {
             .fixed_size([360.0, 0.0])
             .show(ctx, |ui| {
                 ui.label(
-                    RichText::new("Restaurar a mira padrão?")
-                        .font(egui::FontId::new(17.0, theme::semibold())),
+                    RichText::new("Restaurar a mira padrão?").font(theme::font(theme::Type::Title)),
                 );
                 ui.add_space(4.0);
                 widgets::helper(
@@ -442,6 +476,13 @@ impl EditorApp {
 
 impl eframe::App for EditorApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        #[cfg(windows)]
+        {
+            let dark = theme::sync(ctx);
+            self.sync_title_bar(_frame, dark);
+        }
+        #[cfg(not(windows))]
+        theme::sync(ctx);
         self.poll_external_changes(ctx);
         self.overlay_status.poll_if_due(ctx, &self.services.overlay);
         self.updates.poll(ctx, &mut self.toasts);

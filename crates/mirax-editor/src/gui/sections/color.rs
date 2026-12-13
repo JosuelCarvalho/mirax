@@ -105,7 +105,7 @@ impl ColorSection {
                             ui.label(
                                 egui::RichText::new(c.outline.color.to_hex())
                                     .monospace()
-                                    .color(theme::TEXT_SECONDARY),
+                                    .color(theme::pal().label_2),
                             );
                         });
                     });
@@ -161,10 +161,10 @@ fn swatch(ui: &mut Ui, rgb: Rgb, selected: bool) -> egui::Response {
     );
     if selected {
         ui.painter()
-            .circle_stroke(center, 12.5, Stroke::new(2.0_f32, theme::TEXT));
+            .circle_stroke(center, 12.5, Stroke::new(2.0_f32, theme::pal().label));
     } else if response.hovered() {
         ui.painter()
-            .circle_stroke(center, 12.5, Stroke::new(1.0_f32, theme::TEXT_SECONDARY));
+            .circle_stroke(center, 12.5, Stroke::new(1.0_f32, theme::pal().label_2));
     }
     response
 }

@@ -27,9 +27,9 @@ pub fn ui(
     widgets::group(ui, "Execução", Some(TRAY_HINT), |card| {
         card.row("Status", |ui| {
             if status.running {
-                widgets::status_pill(ui, "Ativa", theme::SUCCESS, true);
+                widgets::status_pill(ui, "Ativa", theme::pal().success, true);
             } else {
-                widgets::status_pill(ui, "Parada", theme::TEXT_TERTIARY, false);
+                widgets::status_pill(ui, "Parada", theme::pal().label_3, false);
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if status.running {
@@ -66,18 +66,18 @@ fn shortcut_card(ui: &mut Ui, toasts: &mut Toasts) {
                          COSMIC: Configurações › Teclado › Atalhos de teclado › Atalhos \
                          personalizados, com o comando:",
                     )
-                    .color(theme::TEXT),
+                    .color(theme::pal().label),
                 );
                 ui.horizontal(|ui| {
                     egui::Frame::none()
-                        .fill(theme::FIELD)
+                        .fill(theme::pal().field)
                         .rounding(6.0)
                         .inner_margin(egui::Margin::symmetric(10.0, 5.0))
                         .show(ui, |ui| {
                             ui.label(
                                 RichText::new(TOGGLE_COMMAND)
                                     .monospace()
-                                    .color(theme::ACCENT),
+                                    .color(theme::pal().accent),
                             );
                         });
                     if ui.add(widgets::button("Copiar")).clicked() {
@@ -108,11 +108,13 @@ fn shortcut_card(ui: &mut Ui, _toasts: &mut Toasts) {
                 card.row(action, |ui| {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         egui::Frame::none()
-                            .fill(theme::FIELD)
+                            .fill(theme::pal().field)
                             .rounding(6.0)
                             .inner_margin(egui::Margin::symmetric(10.0, 5.0))
                             .show(ui, |ui| {
-                                ui.label(RichText::new(keys).monospace().color(theme::ACCENT));
+                                ui.label(
+                                    RichText::new(keys).monospace().color(theme::pal().accent),
+                                );
                             });
                     });
                 });

@@ -26,11 +26,11 @@ const RESET_WIDTH: f32 = 24.0;
 pub fn page_header(ui: &mut Ui, title: &str, subtitle: &str) {
     ui.label(
         RichText::new(title)
-            .font(FontId::new(theme::SIZE_TITLE, theme::semibold()))
-            .color(theme::TEXT),
+            .font(theme::font(theme::Type::LargeTitle))
+            .color(theme::pal().label),
     );
     ui.add_space(2.0);
-    ui.label(RichText::new(subtitle).color(theme::TEXT_SECONDARY));
+    ui.label(RichText::new(subtitle).color(theme::pal().label_2));
     ui.add_space(theme::GRID);
 }
 
@@ -39,7 +39,7 @@ pub fn helper(ui: &mut Ui, text: impl Into<String>) {
     ui.label(
         RichText::new(text)
             .size(theme::SIZE_SMALL)
-            .color(theme::TEXT_SECONDARY),
+            .color(theme::pal().label_2),
     );
 }
 
@@ -48,9 +48,9 @@ fn group_title(ui: &mut Ui, title: &str, help: Option<&str>) {
     ui.horizontal(|ui| {
         ui.add_space(4.0);
         ui.label(
-            RichText::new(title.to_uppercase())
-                .font(FontId::new(11.5, theme::semibold()))
-                .color(theme::TEXT_TERTIARY),
+            RichText::new(title)
+                .font(theme::medium_font(theme::Type::Footnote.size()))
+                .color(theme::pal().label_3),
         );
         if let Some(help) = help {
             help_tip(ui, help);
@@ -63,9 +63,9 @@ fn group_title(ui: &mut Ui, title: &str, help: Option<&str>) {
 pub fn help_tip(ui: &mut Ui, text: &str) -> Response {
     let (rect, response) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
     let color = if response.hovered() {
-        theme::ACCENT
+        theme::pal().accent
     } else {
-        theme::TEXT_TERTIARY
+        theme::pal().label_3
     };
     ui.painter()
         .circle_stroke(rect.center(), 7.5, Stroke::new(1.3_f32, color));
@@ -73,7 +73,7 @@ pub fn help_tip(ui: &mut Ui, text: &str) -> Response {
         rect.center(),
         egui::Align2::CENTER_CENTER,
         "?",
-        FontId::new(11.0, theme::semibold()),
+        theme::semibold_font(11.0),
         color,
     );
     response
@@ -111,8 +111,8 @@ pub fn group_with_help<R>(
         group_title(ui, title, help);
     }
     let result = egui::Frame::none()
-        .fill(theme::CARD)
-        .stroke(Stroke::new(1.0_f32, theme::CARD_STROKE))
+        .fill(theme::pal().card)
+        .stroke(Stroke::new(1.0_f32, theme::pal().card_stroke))
         .rounding(Rounding::same(theme::RADIUS_CARD))
         .inner_margin(egui::Margin::symmetric(14.0, 6.0))
         .show(ui, |ui| {
@@ -145,7 +145,7 @@ impl Card<'_> {
             ui.painter().hline(
                 rect.x_range(),
                 rect.center().y,
-                Stroke::new(1.0_f32, theme::DIVIDER),
+                Stroke::new(1.0_f32, theme::pal().separator),
             );
         }
         self.rows += 1;
@@ -235,7 +235,7 @@ impl Card<'_> {
                 Layout::left_to_right(Align::Center),
                 |ui| {
                     ui.set_min_height(ROW_HEIGHT + 8.0);
-                    ui.label(RichText::new(label).color(theme::TEXT));
+                    ui.label(RichText::new(label).color(theme::pal().label));
                     if let Some(help) = help {
                         help_tip(ui, help);
                     }
@@ -259,7 +259,7 @@ pub fn row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
         |ui| {
             ui.set_min_height(ROW_HEIGHT + 8.0);
             ui.spacing_mut().item_spacing.x = theme::GRID;
-            let label_text = RichText::new(label).color(theme::TEXT);
+            let label_text = RichText::new(label).color(theme::pal().label);
             ui.allocate_ui_with_layout(
                 vec2(LABEL_WIDTH, ROW_HEIGHT),
                 Layout::left_to_right(Align::Center),
@@ -381,13 +381,13 @@ pub fn reset_button(ui: &mut Ui, enabled: bool) -> bool {
         return false;
     }
     let color = if response.hovered() {
-        theme::ACCENT
+        theme::pal().accent
     } else {
-        theme::TEXT_TERTIARY
+        theme::pal().label_3
     };
     if response.hovered() {
         ui.painter()
-            .rect_filled(rect, Rounding::same(6.0), theme::CONTROL);
+            .rect_filled(rect, Rounding::same(6.0), theme::pal().fill_1);
     }
     paint_reset_icon(ui.painter(), rect.center(), 6.0, color);
     let response = response
@@ -432,11 +432,11 @@ pub fn toggle(ui: &mut Ui, on: &mut bool) -> Response {
     if ui.is_rect_visible(rect) {
         let t = ui.ctx().animate_bool_responsive(response.id, *on);
         let off_fill = if response.hovered() {
-            theme::CONTROL_HOVER
+            theme::pal().fill_2
         } else {
-            theme::CONTROL
+            theme::pal().fill_1
         };
-        let mut fill = theme::mix(off_fill, theme::ACCENT, t);
+        let mut fill = theme::mix(off_fill, theme::pal().accent, t);
         if !ui.is_enabled() {
             fill = fill.gamma_multiply(0.5);
         }
@@ -460,7 +460,7 @@ pub fn toggle(ui: &mut Ui, on: &mut bool) -> Response {
 /// Controle segmentado (escolha exclusiva entre poucas opções).
 pub fn segmented<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, options: &[(T, &str)]) -> bool {
     let mut changed = false;
-    let font = FontId::proportional(13.5);
+    let font = theme::Type::Callout.font();
     let pad = vec2(10.0, 4.0);
     let height = 26.0;
 
@@ -468,7 +468,7 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, options: &[(T,
         .iter()
         .map(|(_, label)| {
             ui.painter()
-                .layout_no_wrap(label.to_string(), font.clone(), theme::TEXT)
+                .layout_no_wrap(label.to_string(), font.clone(), theme::pal().label)
         })
         .collect();
     let widths: Vec<f32> = galleys
@@ -481,7 +481,7 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, options: &[(T,
     let base_id = ui.next_auto_id();
     let (outer, _) = ui.allocate_exact_size(vec2(total, height + 4.0), Sense::hover());
     ui.painter()
-        .rect_filled(outer, Rounding::same(8.0), theme::FIELD);
+        .rect_filled(outer, Rounding::same(8.0), theme::pal().field);
 
     let mut x = outer.left() + 2.0;
     for (i, (option, _)) in options.iter().enumerate() {
@@ -498,15 +498,15 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, options: &[(T,
         }
         if selected {
             ui.painter()
-                .rect_filled(rect, Rounding::same(6.0), theme::CONTROL_ACTIVE);
+                .rect_filled(rect, Rounding::same(6.0), theme::pal().fill_3);
         } else if response.hovered() {
             ui.painter()
-                .rect_filled(rect, Rounding::same(6.0), theme::CONTROL);
+                .rect_filled(rect, Rounding::same(6.0), theme::pal().fill_1);
         }
         let color = if selected {
-            theme::TEXT
+            theme::pal().label
         } else {
-            theme::TEXT_SECONDARY
+            theme::pal().label_2
         };
         let galley = &galleys[i];
         let pos = rect.center() - galley.size() / 2.0;
@@ -546,13 +546,13 @@ pub fn text_field(ui: &mut Ui, text: &mut dyn egui::TextBuffer, opts: Field<'_>)
     let response = edit.show(ui).response;
     let focused = response.has_focus();
     let (stroke, ring) = if opts.invalid {
-        (Stroke::new(1.5_f32, theme::DANGER), false)
+        (Stroke::new(1.5_f32, theme::pal().danger), false)
     } else if focused {
-        (Stroke::new(1.5_f32, theme::ACCENT), true)
+        (Stroke::new(1.5_f32, theme::pal().accent), true)
     } else if response.hovered() {
-        (Stroke::new(1.0_f32, theme::CONTROL_ACTIVE), false)
+        (Stroke::new(1.0_f32, theme::pal().fill_3), false)
     } else {
-        (Stroke::new(1.0_f32, theme::CARD_STROKE), false)
+        (Stroke::new(1.0_f32, theme::pal().card_stroke), false)
     };
     let rect = response.rect;
     ui.painter().set(
@@ -560,7 +560,7 @@ pub fn text_field(ui: &mut Ui, text: &mut dyn egui::TextBuffer, opts: Field<'_>)
         egui::epaint::RectShape::new(
             rect,
             Rounding::same(theme::RADIUS_CONTROL),
-            theme::FIELD,
+            theme::pal().field,
             stroke,
         ),
     );
@@ -581,7 +581,7 @@ pub fn status_pill(ui: &mut Ui, text: &str, color: Color32, filled_dot: bool) ->
     let font = FontId::proportional(13.0);
     let galley = ui
         .painter()
-        .layout_no_wrap(text.to_owned(), font, theme::TEXT);
+        .layout_no_wrap(text.to_owned(), font, theme::pal().label);
     let size = vec2(galley.size().x + 34.0, 26.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
     let bg = Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 28);
@@ -597,7 +597,7 @@ pub fn status_pill(ui: &mut Ui, text: &str, color: Color32, filled_dot: bool) ->
     ui.painter().galley(
         pos2(rect.left() + 24.0, rect.center().y - galley.size().y / 2.0),
         galley,
-        theme::TEXT,
+        theme::pal().label,
     );
     response
 }
@@ -606,9 +606,13 @@ pub fn status_pill(ui: &mut Ui, text: &str, color: Color32, filled_dot: bool) ->
 
 /// Botão de ação principal (preenchido com o acento).
 pub fn primary_button(text: impl Into<String>) -> egui::Button<'static> {
-    egui::Button::new(RichText::new(text.into()).color(theme::ON_ACCENT).strong())
-        .fill(theme::ACCENT)
-        .min_size(vec2(0.0, 30.0))
+    egui::Button::new(
+        RichText::new(text.into())
+            .color(theme::pal().on_accent)
+            .strong(),
+    )
+    .fill(theme::pal().accent)
+    .min_size(vec2(0.0, 30.0))
 }
 
 /// Botão secundário (cinza).
@@ -618,5 +622,6 @@ pub fn button(text: impl Into<WidgetText>) -> egui::Button<'static> {
 
 /// Botão destrutivo discreto.
 pub fn danger_button(text: impl Into<String>) -> egui::Button<'static> {
-    egui::Button::new(RichText::new(text.into()).color(theme::DANGER)).min_size(vec2(0.0, 30.0))
+    egui::Button::new(RichText::new(text.into()).color(theme::pal().danger))
+        .min_size(vec2(0.0, 30.0))
 }

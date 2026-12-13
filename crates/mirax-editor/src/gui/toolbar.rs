@@ -1,7 +1,7 @@
 //! Barra superior: identidade do app, status do overlay, alternância
 //! rápida de visibilidade e ações globais (desfazer/refazer, restaurar).
 
-use eframe::egui::{self, vec2, Align, FontId, Layout, RichText, Sense, Stroke, TextureId, Ui};
+use eframe::egui::{self, vec2, Align, Layout, RichText, Sense, Stroke, TextureId, Ui};
 
 use super::{platform, theme, widgets};
 
@@ -31,15 +31,15 @@ pub fn toolbar(ui: &mut Ui, state: &ToolbarState, visible: &mut bool) -> Toolbar
         }
         ui.label(
             RichText::new("Mirax")
-                .font(FontId::new(17.0, theme::semibold()))
-                .color(theme::TEXT),
+                .font(theme::font(theme::Type::Headline))
+                .color(theme::pal().label),
         );
         ui.add_space(theme::GRID);
         if state.overlay_running {
-            widgets::status_pill(ui, "Ativa", theme::SUCCESS, true)
+            widgets::status_pill(ui, "Ativa", theme::pal().success, true)
                 .on_hover_text("O overlay está em execução.");
         } else {
-            widgets::status_pill(ui, "Parada", theme::TEXT_TERTIARY, false)
+            widgets::status_pill(ui, "Parada", theme::pal().label_3, false)
                 .on_hover_text("O overlay não está em execução. Inicie-o na seção Overlay.");
         }
 
@@ -47,7 +47,7 @@ pub fn toolbar(ui: &mut Ui, state: &ToolbarState, visible: &mut bool) -> Toolbar
         vertical_divider(ui);
         ui.add_space(theme::GRID);
         widgets::toggle(ui, visible).on_hover_text(platform::SHOW_SHORTCUT_HINT);
-        ui.label(RichText::new("Mostrar mira").color(theme::TEXT))
+        ui.label(RichText::new("Mostrar mira").color(theme::pal().label))
             .on_hover_text(platform::SHOW_SHORTCUT_HINT);
 
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -79,6 +79,6 @@ fn vertical_divider(ui: &mut Ui) {
     ui.painter().vline(
         rect.center().x,
         rect.y_range(),
-        Stroke::new(1.0_f32, theme::DIVIDER),
+        Stroke::new(1.0_f32, theme::pal().separator),
     );
 }

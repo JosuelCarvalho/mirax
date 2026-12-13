@@ -186,7 +186,7 @@ impl PresetsSection {
         // Miniatura sobre fundo escuro.
         let thumb = Rect::from_min_size(rect.min + vec2(0.0, 4.0), vec2(40.0, 40.0));
         ui.painter()
-            .rect_filled(thumb, Rounding::same(8.0), theme::FIELD);
+            .rect_filled(thumb, Rounding::same(8.0), theme::THUMB_BG);
         thumbs.paint(
             ui,
             &preset_key(&preset.name),
@@ -203,9 +203,9 @@ impl PresetsSection {
             &preset.name,
             FontId::proportional(theme::SIZE_BODY),
             if response.hovered() {
-                theme::ACCENT
+                theme::pal().accent
             } else {
-                theme::TEXT
+                theme::pal().label
             },
         );
         if in_use {
@@ -214,7 +214,7 @@ impl PresetsSection {
                 Align2::LEFT_CENTER,
                 "Em uso",
                 FontId::proportional(theme::SIZE_SMALL),
-                theme::ACCENT,
+                theme::pal().accent,
             );
         }
 
@@ -245,7 +245,7 @@ impl PresetsSection {
                     ui.label(
                         egui::RichText::new("Incluído")
                             .size(theme::SIZE_SMALL)
-                            .color(theme::TEXT_TERTIARY),
+                            .color(theme::pal().label_3),
                     );
                 }
             },

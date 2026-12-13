@@ -340,6 +340,14 @@ Histórico de versões: [`CHANGELOG.md`](CHANGELOG.md).
 - Fundo "Cena" da prévia (`assets/scene/cena.jpg`): imagem original gerada
   por IA para o Mirax; não usa capturas nem arte de nenhum jogo.
 
+## Créditos das fontes
+
+- A interface usa a fonte **Inter** (Regular, Medium e Semibold), embutida no
+  programa. © 2016 The Inter Project Authors
+  ([github.com/rsms/inter](https://github.com/rsms/inter)), distribuída sob a
+  **SIL Open Font License 1.1**; o texto da licença está em
+  [`assets/fonts/OFL.txt`](assets/fonts/OFL.txt).
+
 ## Licença
 
 O Mirax é distribuído sob a **[PolyForm Noncommercial License 1.0.0](LICENSE)**

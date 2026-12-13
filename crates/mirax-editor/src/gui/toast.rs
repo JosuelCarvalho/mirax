@@ -83,15 +83,15 @@ impl Toasts {
                     });
 
                     let (icon, color) = match toast.kind {
-                        Kind::Success => ("✔", theme::SUCCESS),
-                        Kind::Error => ("⚠", theme::DANGER),
-                        Kind::Info => ("ℹ", theme::ACCENT),
+                        Kind::Success => ("✔", theme::pal().success),
+                        Kind::Error => ("⚠", theme::pal().danger),
+                        Kind::Info => ("ℹ", theme::pal().accent),
                     };
                     let response = egui::Frame::none()
                         .fill(Color32::from_rgb(0x2c, 0x30, 0x36).gamma_multiply(alpha))
                         .stroke(Stroke::new(
                             1.0_f32,
-                            theme::CARD_STROKE.gamma_multiply(alpha),
+                            theme::pal().card_stroke.gamma_multiply(alpha),
                         ))
                         .rounding(Rounding::same(theme::RADIUS_CARD))
                         .shadow(egui::Shadow {
@@ -112,7 +112,7 @@ impl Toasts {
                                 ui.add(
                                     egui::Label::new(
                                         RichText::new(&toast.text)
-                                            .color(theme::TEXT.gamma_multiply(alpha)),
+                                            .color(theme::pal().label.gamma_multiply(alpha)),
                                     )
                                     .wrap(),
                                 );

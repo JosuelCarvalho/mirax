@@ -66,7 +66,7 @@ impl ShareSection {
             None,
             |card| {
                 card.full(|ui| {
-                    ui.label(RichText::new("Cole um código recebido").color(theme::TEXT));
+                    ui.label(RichText::new("Cole um código recebido").color(theme::pal().label));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let can_import = !self.import_text.trim().is_empty();
                         let clicked = ui

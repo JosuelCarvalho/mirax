@@ -141,16 +141,16 @@ fn style_tile(
 
     let (fill, stroke) = if selected {
         (
-            theme::mix(theme::CONTROL, theme::ACCENT, 0.12),
-            Stroke::new(2.0_f32, theme::ACCENT),
+            theme::mix(theme::pal().fill_1, theme::pal().accent, 0.12),
+            Stroke::new(2.0_f32, theme::pal().accent),
         )
     } else if response.hovered() {
         (
-            theme::CONTROL_HOVER,
-            Stroke::new(1.0_f32, theme::CONTROL_ACTIVE),
+            theme::pal().fill_2,
+            Stroke::new(1.0_f32, theme::pal().fill_3),
         )
     } else {
-        (theme::CONTROL, Stroke::NONE)
+        (theme::pal().fill_1, Stroke::NONE)
     };
     ui.painter().rect(rect, Rounding::same(8.0), fill, stroke);
 
@@ -158,13 +158,15 @@ fn style_tile(
         rect.min + vec2(6.0, 6.0),
         pos2(rect.right() - 6.0, rect.bottom() - 26.0),
     );
+    ui.painter()
+        .rect_filled(thumb_rect, Rounding::same(6.0), theme::THUMB_BG);
     if style == CrosshairStyle::Image {
         ui.painter().text(
             thumb_rect.center(),
             Align2::CENTER_CENTER,
             "PNG",
             FontId::new(14.0, theme::semibold()),
-            theme::TEXT_SECONDARY,
+            theme::pal().label_2,
         );
     } else {
         let sample = Thumbnails::style_sample(style, c);
@@ -176,11 +178,11 @@ fn style_tile(
         pos2(rect.center().x, rect.bottom() - 14.0),
         Align2::CENTER_CENTER,
         label,
-        FontId::proportional(12.5),
+        theme::Type::Footnote.font(),
         if selected {
-            theme::TEXT
+            theme::pal().label
         } else {
-            theme::TEXT_SECONDARY
+            theme::pal().label_2
         },
     );
     response.clicked() && !selected
@@ -205,15 +207,15 @@ fn arms_chips(ui: &mut Ui, c: &mut Crosshair) {
         (&mut c.arms.right, "Dir."),
     ] {
         let text = RichText::new(label).size(13.0).color(if *value {
-            theme::ON_ACCENT
+            theme::pal().on_accent
         } else {
-            theme::TEXT_SECONDARY
+            theme::pal().label_2
         });
         let button = egui::Button::new(text)
             .fill(if *value {
-                theme::ACCENT
+                theme::pal().accent
             } else {
-                theme::CONTROL
+                theme::pal().fill_1
             })
             .rounding(Rounding::same(12.0))
             .min_size(vec2(0.0, 24.0));
@@ -233,7 +235,7 @@ fn image_group(ui: &mut Ui, c: &mut Crosshair) {
         ),
         |card| {
             card.full(|ui| {
-                ui.label(RichText::new("Caminho do arquivo").color(theme::TEXT));
+                ui.label(RichText::new("Caminho do arquivo").color(theme::pal().label));
                 let mut text = c.image_path.clone().unwrap_or_default();
                 let response = widgets::text_field(
                     ui,

@@ -240,12 +240,12 @@ impl PreviewPanel {
         painter.rect_stroke(
             rect.expand(4.0),
             Rounding::same(r + 4.0),
-            Stroke::new(8.0_f32, theme::BG_WINDOW),
+            Stroke::new(8.0_f32, theme::pal().window),
         );
         painter.rect_stroke(
             rect,
             Rounding::same(r),
-            Stroke::new(1.0_f32, theme::CARD_STROKE),
+            Stroke::new(1.0_f32, theme::pal().card_stroke),
         );
 
         if !visible_in_overlay {
@@ -270,7 +270,7 @@ impl PreviewPanel {
     /// Barra da prévia: fundo; zoom da mira e "Recentralizar".
     fn toolbar(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Fundo").color(theme::TEXT_SECONDARY));
+            ui.label(RichText::new("Fundo").color(theme::pal().label_2));
             let before = self.background;
             if widgets::segmented(ui, &mut self.background, &BACKGROUNDS)
                 && before != self.background
@@ -283,7 +283,7 @@ impl PreviewPanel {
         });
         ui.add_space(6.0);
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Zoom da mira").color(theme::TEXT_SECONDARY));
+            ui.label(RichText::new("Zoom da mira").color(theme::pal().label_2));
             widgets::segmented(ui, &mut self.zoom, &ZOOMS);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let movable = matches!(self.background, Background::Scene | Background::Captures);
@@ -348,7 +348,7 @@ impl PreviewPanel {
                 ui.label(
                     RichText::new(err)
                         .size(theme::SIZE_SMALL)
-                        .color(theme::WARNING),
+                        .color(theme::pal().warning),
                 );
             }
         }
@@ -364,7 +364,7 @@ impl PreviewPanel {
         let (rect, response) = ui.allocate_exact_size(THUMB_SIZE, Sense::click());
         let response = response.on_hover_cursor(CursorIcon::PointingHand);
         let painter = ui.painter();
-        painter.rect_filled(rect, Rounding::same(6.0), theme::FIELD);
+        painter.rect_filled(rect, Rounding::same(6.0), theme::THUMB_BG);
         if let Some(tex) = self.images.textures.get(&key) {
             let [w, h] = tex.size();
             // Recorte central para caber no quadro 16:9.
@@ -379,17 +379,17 @@ impl PreviewPanel {
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
                 "…",
-                FontId::proportional(14.0),
-                theme::TEXT_TERTIARY,
+                theme::Type::Caption.font(),
+                theme::pal().label_3,
             );
         }
         let selected = self.selected.as_ref() == Some(path);
         let stroke = if selected {
-            Stroke::new(2.0_f32, theme::ACCENT)
+            Stroke::new(2.0_f32, theme::pal().accent)
         } else if response.hovered() {
-            Stroke::new(1.0_f32, theme::TEXT_SECONDARY)
+            Stroke::new(1.0_f32, theme::pal().label_2)
         } else {
-            Stroke::new(1.0_f32, theme::CARD_STROKE)
+            Stroke::new(1.0_f32, theme::pal().card_stroke)
         };
         painter.rect_stroke(rect, Rounding::same(6.0), stroke);
         if response.clicked() && !selected {
@@ -477,7 +477,7 @@ impl PreviewPanel {
                     egui::Align2::CENTER_CENTER,
                     text,
                     FontId::proportional(14.0),
-                    theme::TEXT_SECONDARY,
+                    theme::pal().label_2,
                 );
             }
         }
@@ -599,7 +599,7 @@ fn hidden_chip(painter: &Painter, rect: Rect) {
     let galley = painter.layout_no_wrap(
         "Mira oculta no overlay".to_owned(),
         FontId::proportional(13.0),
-        theme::TEXT,
+        theme::pal().label,
     );
     let size = galley.size() + vec2(28.0, 12.0);
     let chip = Rect::from_min_size(rect.min + vec2(12.0, 12.0), size);
@@ -611,12 +611,12 @@ fn hidden_chip(painter: &Painter, rect: Rect) {
     painter.circle_stroke(
         pos2(chip.left() + 12.0, chip.center().y),
         3.5,
-        Stroke::new(1.5_f32, theme::WARNING),
+        Stroke::new(1.5_f32, theme::pal().warning),
     );
     painter.galley(
         pos2(chip.left() + 22.0, chip.center().y - galley.size().y / 2.0),
         galley,
-        theme::TEXT,
+        theme::pal().label,
     );
 }
 

@@ -270,14 +270,14 @@ impl Cs2ProsSection {
             Align2::LEFT_CENTER,
             count,
             font.clone(),
-            theme::TEXT_SECONDARY,
+            theme::pal().label_2,
         );
         let hint = ui.painter().text(
             rect.right_center(),
             Align2::RIGHT_CENTER,
             "Para tela Full HD",
             font,
-            theme::TEXT_TERTIARY,
+            theme::pal().label_3,
         );
         ui.interact(hint, ui.id().with("cs2-pros-1080p"), Sense::hover())
             .on_hover_cursor(CursorIcon::Help)
@@ -297,7 +297,7 @@ impl Cs2ProsSection {
                     ui.label(
                         egui::RichText::new("Nenhum jogador encontrado")
                             .font(FontId::new(theme::SIZE_BODY, theme::semibold()))
-                            .color(theme::TEXT),
+                            .color(theme::pal().label),
                     );
                     widgets::helper(ui, "Tente outro nickname ou time.");
                     if ui.add(widgets::button("Limpar filtros")).clicked() {
@@ -363,9 +363,9 @@ fn team_header(ui: &mut Ui, name: &str, count: usize, open: bool) -> bool {
     // Seta desenhada à mão (não depende de glifos da fonte).
     let center = pos2(rect.left() + 5.0, rect.center().y);
     let arrow = if hovered {
-        theme::TEXT
+        theme::pal().label
     } else {
-        theme::TEXT_TERTIARY
+        theme::pal().label_3
     };
     let points = if open {
         vec![
@@ -385,7 +385,7 @@ fn team_header(ui: &mut Ui, name: &str, count: usize, open: bool) -> bool {
     let name_galley = painter.layout_no_wrap(
         name.to_owned(),
         FontId::new(theme::SIZE_BODY, theme::semibold()),
-        theme::TEXT,
+        theme::pal().label,
     );
     let name_pos = pos2(
         rect.left() + 16.0,
@@ -395,24 +395,28 @@ fn team_header(ui: &mut Ui, name: &str, count: usize, open: bool) -> bool {
     painter.galley(
         name_pos,
         name_galley,
-        if hovered { theme::ACCENT } else { theme::TEXT },
+        if hovered {
+            theme::pal().accent
+        } else {
+            theme::pal().label
+        },
     );
     let count_galley = painter.layout_no_wrap(
         count.to_string(),
         FontId::proportional(theme::SIZE_SMALL),
-        theme::TEXT_TERTIARY,
+        theme::pal().label_3,
     );
     painter.galley(
         pos2(x, rect.center().y - count_galley.size().y / 2.0),
         count_galley.clone(),
-        theme::TEXT_TERTIARY,
+        theme::pal().label_3,
     );
     x += count_galley.size().x + 10.0;
     if x < rect.right() {
         painter.hline(
             x..=rect.right(),
             rect.center().y.round() + 0.5,
-            Stroke::new(1.0_f32, theme::DIVIDER),
+            Stroke::new(1.0_f32, theme::pal().separator),
         );
     }
     ui.add_space(6.0);
@@ -436,18 +440,18 @@ fn card(
     let hovered = ui.rect_contains_pointer(rect);
 
     let fill = if in_use {
-        theme::mix(theme::CARD, theme::ACCENT, 0.10)
+        theme::mix(theme::pal().card, theme::pal().accent, 0.10)
     } else if hovered {
-        theme::mix(theme::CARD, theme::CONTROL_HOVER, 0.6)
+        theme::mix(theme::pal().card, theme::pal().fill_2, 0.6)
     } else {
-        theme::CARD
+        theme::pal().card
     };
     let stroke = if in_use {
-        Stroke::new(1.5_f32, theme::ACCENT)
+        Stroke::new(1.5_f32, theme::pal().accent)
     } else if hovered {
-        Stroke::new(1.0_f32, theme::CONTROL_ACTIVE)
+        Stroke::new(1.0_f32, theme::pal().fill_3)
     } else {
-        Stroke::new(1.0_f32, theme::CARD_STROKE)
+        Stroke::new(1.0_f32, theme::pal().card_stroke)
     };
     ui.painter()
         .rect(rect, Rounding::same(theme::RADIUS_CARD), fill, stroke);
@@ -458,15 +462,15 @@ fn card(
         vec2(rect.width() - 2.0 * CARD_PAD, TILE_HEIGHT),
     );
     ui.painter()
-        .rect_filled(tile, Rounding::same(theme::RADIUS_CONTROL), theme::FIELD);
+        .rect_filled(tile, Rounding::same(theme::RADIUS_CONTROL), theme::THUMB_BG);
     thumbs.paint(ui, &e.key, &e.sample, tile.shrink(6.0));
     if in_use {
         ui.painter().text(
             tile.left_top() + vec2(7.0, 5.0),
             Align2::LEFT_TOP,
             "Em uso",
-            FontId::new(11.0, theme::semibold()),
-            theme::ACCENT,
+            theme::semibold_font(theme::Type::Footnote.size()),
+            theme::pal().accent,
         );
     }
 
@@ -477,9 +481,9 @@ fn card(
         e.pro.nick,
         FontId::new(theme::SIZE_BODY, theme::semibold()),
         if in_use || hovered {
-            theme::ACCENT
+            theme::pal().accent
         } else {
-            theme::TEXT
+            theme::pal().label
         },
     );
 
@@ -516,9 +520,9 @@ fn copy_button(ui: &mut Ui, rect: Rect, id: Id, code: &str) -> bool {
         copy_fill(hovered),
     );
     let color = if hovered {
-        theme::ACCENT
+        theme::pal().accent
     } else {
-        theme::TEXT_SECONDARY
+        theme::pal().label_2
     };
     let stroke = Stroke::new(1.4_f32, color);
     let c = rect.center();
@@ -535,9 +539,9 @@ fn copy_button(ui: &mut Ui, rect: Rect, id: Id, code: &str) -> bool {
 /// Fundo do botão de copiar (a folha da frente "tampa" a de trás).
 fn copy_fill(hovered: bool) -> egui::Color32 {
     if hovered {
-        theme::CONTROL_HOVER
+        theme::pal().fill_2
     } else {
-        theme::CONTROL
+        theme::pal().fill_1
     }
 }
 

@@ -63,9 +63,9 @@ pub fn sidebar(ui: &mut Ui, current: &mut Section, overlay_running: bool) {
         ui.horizontal(|ui| {
             ui.add_space(10.0);
             ui.label(
-                egui::RichText::new(title.to_uppercase())
-                    .font(FontId::new(11.0, theme::semibold()))
-                    .color(theme::TEXT_TERTIARY),
+                egui::RichText::new(title)
+                    .font(theme::medium_font(theme::Type::Footnote.size()))
+                    .color(theme::pal().label_3),
             );
         });
         ui.add_space(2.0);
@@ -88,22 +88,22 @@ fn nav_row(ui: &mut Ui, section: Section, selected: bool, badge: Option<bool>) -
         painter.rect_filled(
             rect,
             Rounding::same(8.0),
-            theme::mix(theme::BG_SIDEBAR, theme::ACCENT, 0.14),
+            theme::mix(theme::pal().sidebar, theme::pal().accent, 0.14),
         );
         // Barra de acento à esquerda.
         let bar = Rect::from_min_size(pos2(rect.left(), rect.center().y - 9.0), vec2(3.0, 18.0));
-        painter.rect_filled(bar, Rounding::same(1.5), theme::ACCENT);
+        painter.rect_filled(bar, Rounding::same(1.5), theme::pal().accent);
     } else if response.hovered() {
-        painter.rect_filled(rect, Rounding::same(8.0), theme::CONTROL);
+        painter.rect_filled(rect, Rounding::same(8.0), theme::pal().fill_1);
     }
 
     let (icon_color, text_color) = if selected {
-        (theme::ACCENT, theme::TEXT)
+        (theme::pal().accent, theme::pal().label)
     } else {
-        (theme::TEXT_SECONDARY, theme::TEXT_SECONDARY)
+        (theme::pal().label_2, theme::pal().label_2)
     };
     let text_color = if response.hovered() && !selected {
-        theme::TEXT
+        theme::pal().label
     } else {
         text_color
     };
@@ -130,9 +130,9 @@ fn nav_row(ui: &mut Ui, section: Section, selected: bool, badge: Option<bool>) -
 
     if let Some(running) = badge {
         let color = if running {
-            theme::SUCCESS
+            theme::pal().success
         } else {
-            theme::TEXT_TERTIARY
+            theme::pal().label_3
         };
         painter.circle_filled(pos2(rect.right() - 16.0, rect.center().y), 4.0, color);
     }

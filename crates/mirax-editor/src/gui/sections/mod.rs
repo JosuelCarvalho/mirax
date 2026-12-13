@@ -2,6 +2,7 @@
 //! Todas editam o estado em memória; a persistência e o histórico de
 //! desfazer ficam a cargo de `app.rs`, que compara o antes e o depois.
 
+pub mod appearance;
 pub mod color;
 pub mod cs2_pros;
 pub mod overlay;

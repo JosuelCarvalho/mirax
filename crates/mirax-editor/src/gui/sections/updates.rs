@@ -214,7 +214,7 @@ impl UpdatesSection {
         widgets::group(ui, "Atualizações", Some(PRIVACY_NOTE), |card| {
             card.row("Versão instalada", |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.label(RichText::new(current.to_string()).color(theme::TEXT_SECONDARY));
+                    ui.label(RichText::new(current.to_string()).color(theme::pal().label_2));
                 });
             });
             card.full(|ui| action = self.status_ui(ui));
@@ -260,7 +260,7 @@ impl UpdatesSection {
                 status(
                     ui,
                     "✔",
-                    theme::SUCCESS,
+                    theme::pal().success,
                     "Você já tem a versão mais recente.",
                 );
                 if ui.add(widgets::button("Verificar agora")).clicked() {
@@ -271,7 +271,7 @@ impl UpdatesSection {
                 status(
                     ui,
                     "⬆",
-                    theme::ACCENT,
+                    theme::pal().accent,
                     &format!("Versão {} disponível", r.version),
                 );
                 notes(ui, &r.notes);
@@ -296,7 +296,7 @@ impl UpdatesSection {
                 status(
                     ui,
                     "✔",
-                    theme::SUCCESS,
+                    theme::pal().success,
                     &format!("Pronto! O Mirax foi atualizado para a versão {v}."),
                 );
                 body(
@@ -323,7 +323,7 @@ impl UpdatesSection {
                 status(
                     ui,
                     "ℹ",
-                    theme::WARNING,
+                    theme::pal().warning,
                     &format!("Versão {} disponível", r.version),
                 );
                 body(ui, platform::UPDATE_MANUAL);
@@ -335,7 +335,7 @@ impl UpdatesSection {
                 }
             }
             Phase::Failed { message, retry } => {
-                status(ui, "⚠", theme::WARNING, message);
+                status(ui, "⚠", theme::pal().warning, message);
                 let label = "Tentar de novo";
                 if ui.add(widgets::button(label)).clicked() {
                     action = Some(match retry {
@@ -357,20 +357,20 @@ enum Action {
 }
 
 fn body(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).color(theme::TEXT));
+    ui.label(RichText::new(text).color(theme::pal().label));
 }
 
 fn busy(ui: &mut Ui, text: &str) {
     ui.horizontal(|ui| {
-        ui.add(egui::Spinner::new().color(theme::ACCENT));
-        ui.label(RichText::new(text).color(theme::TEXT));
+        ui.add(egui::Spinner::new().color(theme::pal().accent));
+        ui.label(RichText::new(text).color(theme::pal().label));
     });
 }
 
 fn status(ui: &mut Ui, icon: &str, color: egui::Color32, text: &str) {
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new(icon).color(color).strong());
-        ui.label(RichText::new(text).color(theme::TEXT).strong());
+        ui.label(RichText::new(text).color(theme::pal().label).strong());
     });
 }
 
@@ -382,7 +382,7 @@ fn notes(ui: &mut Ui, text: &str) {
         return;
     }
     egui::Frame::none()
-        .fill(theme::FIELD)
+        .fill(theme::pal().field)
         .rounding(6.0)
         .inner_margin(egui::Margin::same(10.0))
         .show(ui, |ui| {
@@ -390,7 +390,7 @@ fn notes(ui: &mut Ui, text: &str) {
             ui.label(
                 RichText::new(text)
                     .size(theme::SIZE_SMALL)
-                    .color(theme::TEXT_SECONDARY),
+                    .color(theme::pal().label_2),
             );
         });
 }
