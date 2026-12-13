@@ -143,25 +143,23 @@ impl ProfilesSection {
                             ..Default::default()
                         },
                     );
-                    let capturing = self.capture_until.is_some();
-                    let label = if capturing {
-                        "Aguardando… troque para o jogo"
-                    } else {
-                        "Capturar a janela em foco"
-                    };
-                    if ui
-                        .add_enabled(available && !capturing, widgets::button(label))
-                        .on_hover_text(
-                            "Clique e, em até 8 segundos, passe para a janela do jogo \
-                             (Alt+Tab): o programa dela é preenchido aqui.",
-                        )
-                        .clicked()
-                    {
-                        self.capture_until = Some(Instant::now() + CAPTURE_WINDOW);
-                    }
                 });
                 card.row("Preset", |ui| {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let width = ui.available_width().clamp(120.0, 240.0);
+                        let current = self.preset.clone();
+                        widgets::select(ui, "perfis-preset", width, &current, |ui| {
+                            for name in &self.preset_names {
+                                if widgets::menu_item(ui, *name == self.preset, name).clicked() {
+                                    self.preset = name.clone();
+                                    widgets::close_menu(ui);
+                                }
+                            }
+                        });
+                    });
+                });
+                card.full(|ui| {
+                    widgets::inline_row(ui, Layout::right_to_left(Align::Center), |ui| {
                         let can_add = !self.pattern.trim().is_empty() && !self.preset.is_empty();
                         if ui
                             .add_enabled(can_add, widgets::primary_button("Adicionar"))
@@ -176,16 +174,22 @@ impl ProfilesSection {
                                 Err(e) => toasts.error(e),
                             }
                         }
-                        let width = ui.available_width().clamp(120.0, 260.0);
-                        let current = self.preset.clone();
-                        widgets::select(ui, "perfis-preset", width, &current, |ui| {
-                            for name in &self.preset_names {
-                                if widgets::menu_item(ui, *name == self.preset, name).clicked() {
-                                    self.preset = name.clone();
-                                    widgets::close_menu(ui);
-                                }
-                            }
-                        });
+                        let capturing = self.capture_until.is_some();
+                        let label = if capturing {
+                            "Aguardando… troque para o jogo"
+                        } else {
+                            "Capturar janela em foco"
+                        };
+                        if ui
+                            .add_enabled(available && !capturing, widgets::button(label))
+                            .on_hover_text(
+                                "Clique e, em até 8 segundos, passe para a janela do jogo \
+                                 (Alt+Tab): o programa dela é preenchido aqui.",
+                            )
+                            .clicked()
+                        {
+                            self.capture_until = Some(Instant::now() + CAPTURE_WINDOW);
+                        }
                     });
                 });
             },
@@ -233,18 +237,22 @@ impl ProfilesSection {
                             }
                             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                                 widgets::keycap(ui, &rule.pattern);
-                                let missing = !self.preset_names.contains(&rule.preset);
-                                let (text, color) = if missing {
-                                    (
-                                        format!("{} (preset não encontrado)", rule.preset),
-                                        theme::pal().warning,
-                                    )
-                                } else {
-                                    (rule.preset.clone(), theme::pal().label_2)
-                                };
-                                ui.label(RichText::new(text).color(color));
                             });
                         });
+                        let missing = !self.preset_names.contains(&rule.preset);
+                        if missing {
+                            ui.label(
+                                RichText::new(format!("Preset “{}” não encontrado", rule.preset))
+                                    .size(theme::SIZE_SMALL)
+                                    .color(theme::pal().warning),
+                            );
+                        } else {
+                            ui.label(
+                                RichText::new(format!("Preset: {}", rule.preset))
+                                    .size(theme::SIZE_SMALL)
+                                    .color(theme::pal().label_2),
+                            );
+                        }
                     });
                 }
             },

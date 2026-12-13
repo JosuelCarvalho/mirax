@@ -113,7 +113,7 @@ impl DynamicSection {
                 );
             }
             card.slider_millis(
-                "Tempo de retorno",
+                "Retorno",
                 &mut cfg.return_ms,
                 limits::RETURN_MS,
                 d.return_ms,
@@ -146,7 +146,8 @@ impl DynamicSection {
                          o clique esquerdo conta como tiro e W, A, S, D como movimento, em \
                          qualquer programa.",
                     )
-                    .color(theme::pal().label),
+                    .size(theme::SIZE_SMALL)
+                    .color(theme::pal().label_2),
                 );
             });
             card.full(|ui| privacy_notice(ui, &mut self.access, probe));
@@ -159,7 +160,11 @@ fn privacy_notice(
     access: &mut Option<InputAvailability>,
     probe: fn() -> InputAvailability,
 ) {
-    let text = |s: &str| RichText::new(s.to_owned()).color(theme::pal().label);
+    let text = |s: &str| {
+        RichText::new(s.to_owned())
+            .size(theme::SIZE_SMALL)
+            .color(theme::pal().label_2)
+    };
     widgets::notice(
         ui,
         Icon::Info,

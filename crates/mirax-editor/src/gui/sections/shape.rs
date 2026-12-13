@@ -83,18 +83,14 @@ pub fn ui(ui: &mut Ui, c: &mut Crosshair, thumbs: &mut Thumbnails) {
                 }
                 if c.style.uses(Param::SegmentGap) {
                     card.slider(
-                        "Espaço entre arcos",
+                        "Entre arcos",
                         &mut c.segment_gap,
                         SliderSpec::degrees(limits::SEGMENT_GAP, d.segment_gap),
                     );
                 }
                 if c.style.uses(Param::DotSize) {
                     card.slider(
-                        if c.style == CrosshairStyle::Dot {
-                            "Tamanho"
-                        } else {
-                            "Tamanho dos pontos"
-                        },
+                        "Tamanho",
                         &mut c.dot_size,
                         SliderSpec::px(limits::DOT_SIZE, d.dot_size),
                     );

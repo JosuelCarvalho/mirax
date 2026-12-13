@@ -137,17 +137,8 @@ impl ShortcutsSection {
         widgets::group_head(ui, head, |card| {
             for action in ShortcutAction::ALL {
                 let current = shortcuts.get(action).map(|s| s.to_string());
-                card.row(action.label(), |ui| {
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        match &current {
-                            Some(text) => {
-                                widgets::keycap(ui, text);
-                            }
-                            None => widgets::helper(ui, "Sem atalho"),
-                        };
-                    });
-                });
                 card.full(|ui| {
+                    // Linha 1: nome da ação e "Limpar".
                     widgets::inline_row(ui, Layout::right_to_left(Align::Center), |ui| {
                         if ui
                             .add_enabled(current.is_some(), widgets::button("Limpar"))
@@ -155,6 +146,12 @@ impl ShortcutsSection {
                         {
                             self.apply(shortcuts, action, None, toasts);
                         }
+                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                            ui.label(RichText::new(action.label()).color(theme::pal().label));
+                        });
+                    });
+                    // Linha 2: combinação atual (nunca cortada) e "Capturar".
+                    widgets::inline_row(ui, Layout::right_to_left(Align::Center), |ui| {
                         let capturing = self.capturing == Some(action);
                         let label = if capturing {
                             "Pressione…"
@@ -164,8 +161,17 @@ impl ShortcutsSection {
                         if ui.add(widgets::button(label)).clicked() {
                             self.capturing = (!capturing).then_some(action);
                         }
-                        self.field(ui, shortcuts, action, toasts);
+                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                            match &current {
+                                Some(text) => {
+                                    widgets::keycap(ui, text);
+                                }
+                                None => widgets::helper(ui, "Sem atalho"),
+                            };
+                        });
                     });
+                    // Linha 3: digitar (necessário para a tecla Super).
+                    self.field(ui, shortcuts, action, toasts);
                 });
                 if rejected.contains(&action) {
                     card.notice(
@@ -187,7 +193,8 @@ impl ShortcutsSection {
     }
 
     /// Campo de texto de uma ação: confirma (Enter ou perda de foco) se o
-    /// texto for válido; senão avisa e volta ao valor anterior.
+    /// texto for válido; senão avisa e mantém o atalho anterior. Fica vazio
+    /// quando sem foco: a combinação atual aparece na tecla acima.
     fn field(
         &mut self,
         ui: &mut Ui,
@@ -199,15 +206,12 @@ impl ShortcutsSection {
             .get(action)
             .map(|s| s.to_string())
             .unwrap_or_default();
-        let buffer = self
-            .buffers
-            .entry(action)
-            .or_insert_with(|| current.clone());
+        let buffer = self.buffers.entry(action).or_default();
         let response = widgets::text_field(
             ui,
             buffer,
             widgets::Field {
-                hint: "Digite, ex.: Super+F10",
+                hint: "Ou digite, ex.: Super+F10",
                 mono: true,
                 ..Default::default()
             },
@@ -215,20 +219,13 @@ impl ShortcutsSection {
         if response.lost_focus() {
             let text = std::mem::take(buffer);
             let text = text.trim();
-            if text == current {
-                // nada a fazer
-            } else if text.is_empty() {
-                self.apply(shortcuts, action, None, toasts);
-            } else {
+            if !text.is_empty() && text != current {
                 match text.parse::<Shortcut>() {
                     Ok(s) => self.apply(shortcuts, action, Some(s), toasts),
                     Err(e) => toasts.error(format!("Atalho inválido: {e}.")),
                 }
             }
             self.buffers.remove(&action);
-        } else if !response.has_focus() {
-            // Reflete mudanças externas (capturar, limpar, restaurar).
-            *buffer = current;
         }
     }
 

@@ -128,6 +128,10 @@ e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 - "Mostrar mira" fica na barra, junto do status, com o atalho na dica.
 - As preferências do app (`updates.json`) guardam também o tema e o
   "reduzir movimento".
+- Mira dinâmica, Atalhos e Perfis por jogo (e o pulso e os estilos novos em
+  Mira) ganharam o visual novo: ícone próprio na barra lateral, teclas sem
+  corte (`Super+F10`, `Ctrl+Alt+Shift+F11`), seletor de preset próprio e
+  avisos com ícone. Erros ao importar código mostram o motivo real.
 
 ### Corrigido
 

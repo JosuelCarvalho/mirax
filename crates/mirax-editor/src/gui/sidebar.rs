@@ -75,11 +75,13 @@ const GROUPS: [(&str, &[Section]); 3] = [
     ),
 ];
 
-const ROW_HEIGHT: f32 = 36.0;
+const ROW_HEIGHT: f32 = 34.0;
 
 /// Desenha a navegação. `overlay_running` alimenta um indicador discreto
 /// ao lado de "Overlay".
 pub fn sidebar(ui: &mut Ui, current: &mut Section, overlay_running: bool) {
+    // Dez linhas precisam caber em janelas baixas (960 × 600) sem rolagem.
+    ui.spacing_mut().item_spacing.y = 0.0;
     ui.add_space(theme::GRID);
     for (title, sections) in GROUPS {
         ui.add_space(theme::GRID);
