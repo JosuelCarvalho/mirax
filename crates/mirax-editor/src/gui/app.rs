@@ -105,7 +105,7 @@ impl EditorApp {
             color: ColorSection::default(),
             presets: PresetsSection::new(&services.presets, &mut toasts),
             cs2_pros: Cs2ProsSection::default(),
-            dynamic: DynamicSection::default(),
+            dynamic: DynamicSection::new(services.active_window.clone()),
             profiles: ProfilesSection::new(services.active_window.clone(), &services.presets),
             share: ShareSection::default(),
             shortcuts: ShortcutsSection::default(),

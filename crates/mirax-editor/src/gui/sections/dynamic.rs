@@ -3,10 +3,11 @@
 //! A simulação da prévia usa o mesmo modelo do overlay, mas com a atividade
 //! vinda de botões da interface: não precisa de permissão nenhuma.
 
+use std::sync::Arc;
 use std::time::Instant;
 
 use eframe::egui::{self, Align, Layout, RichText, Ui};
-use mirax_application::InputAvailability;
+use mirax_application::{ActiveWindowSource, ActiveWindowSupport, InputAvailability};
 use mirax_domain::{dynamic::limits, DynamicAnimator, DynamicCrosshair, InputActivity};
 
 use crate::gui::{
@@ -21,20 +22,23 @@ pub struct DynamicSection {
     simulated: InputActivity,
     /// Resultado da última verificação de permissão (só sob demanda).
     access: Option<InputAvailability>,
+    /// Detecção da janela em foco, só para avisar se não houver.
+    windows: Arc<dyn ActiveWindowSource>,
+    window_support: Option<ActiveWindowSupport>,
 }
 
-impl Default for DynamicSection {
-    fn default() -> Self {
+impl DynamicSection {
+    pub fn new(windows: Arc<dyn ActiveWindowSource>) -> Self {
         Self {
             started: Instant::now(),
             animator: DynamicAnimator::new(),
             simulated: InputActivity::IDLE,
             access: None,
+            windows,
+            window_support: None,
         }
     }
-}
 
-impl DynamicSection {
     /// Avança a simulação e devolve a expansão (px) a aplicar na prévia.
     /// Só pede novos quadros enquanto há atividade ou expansão a decair.
     pub fn tick(&mut self, ctx: &egui::Context, cfg: &DynamicCrosshair) -> f32 {
@@ -84,6 +88,26 @@ impl DynamicSection {
                 &mut cfg.intensity,
                 SliderSpec::px(limits::INTENSITY, d.intensity),
             );
+            card.toggle("Só reagir quando eu estiver no jogo", &mut cfg.only_in_game);
+            card.full(|ui| {
+                widgets::helper(
+                    ui,
+                    "Qualquer outra janela, inclusive este editor, é ignorada: mexer nos \
+                     controles aqui não move a mira do jogo.",
+                );
+                let support = self
+                    .window_support
+                    .get_or_insert_with(|| self.windows.support());
+                if cfg.only_in_game && matches!(support, ActiveWindowSupport::Unavailable(_)) {
+                    ui.label(
+                        RichText::new(
+                            "Este sistema não informa qual janela está em foco, então a \
+                             mira reage sempre.",
+                        )
+                        .color(theme::WARNING),
+                    );
+                }
+            });
             card.row("Tempo de retorno", |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.add(egui::Slider::new(&mut cfg.return_ms, limits::RETURN_MS).suffix(" ms"));
@@ -111,9 +135,11 @@ impl DynamicSection {
             card.full(|ui| {
                 ui.label(
                     RichText::new(
-                        "A leitura é global: qualquer clique do botão esquerdo (em qualquer \
-                         janela) conta como tiro, e W, A, S, D digitados em qualquer programa \
-                         contam como movimento.",
+                        "O Mirax lê o mouse e o teclado do sistema inteiro, mas só usa isso \
+                         quando você está no jogo (com a opção acima ligada): cliques e teclas \
+                         W, A, S, D em outras janelas são ignorados. Com a opção desligada, \
+                         qualquer clique esquerdo conta como tiro e W, A, S, D contam como \
+                         movimento, em qualquer programa.",
                     )
                     .color(theme::TEXT),
                 );

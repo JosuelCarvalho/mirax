@@ -10,7 +10,11 @@
 
 use std::time::Duration;
 
-use crate::{crosshair::Crosshair, style::Param};
+use crate::{
+    crosshair::Crosshair,
+    profile::{ActiveWindow, GameProfiles},
+    style::Param,
+};
 
 /// Faixas válidas (a interface usa estes limites nos sliders).
 pub mod limits {
@@ -39,6 +43,9 @@ pub struct DynamicCrosshair {
     pub intensity: f32,
     /// Tempo para voltar ao repouso, em milissegundos.
     pub return_ms: u32,
+    /// Só reage quando a janela em foco é um jogo (não o Mirax nem outro
+    /// programa). Ligado por padrão; desligado = reage sempre.
+    pub only_in_game: bool,
 }
 
 impl Default for DynamicCrosshair {
@@ -47,6 +54,7 @@ impl Default for DynamicCrosshair {
             enabled: false,
             intensity: 8.0,
             return_ms: 300,
+            only_in_game: true,
         }
     }
 }
@@ -67,6 +75,32 @@ impl DynamicCrosshair {
                 .clamp(*limits::RETURN_MS.start(), *limits::RETURN_MS.end()),
             ..self
         }
+    }
+
+    /// A entrada deve alimentar a animação agora? `window_known` diz se o
+    /// sistema sabe informar a janela em foco; sem isso (ou com a janela
+    /// desconhecida) o portão fica aberto, como se `only_in_game` fosse falso.
+    /// Com perfis por jogo ligados e com regras, só a janela que casa com
+    /// alguma regra conta; sem regras, qualquer janela que não seja do Mirax.
+    pub fn reacts_to(
+        &self,
+        window_known: bool,
+        window: Option<&ActiveWindow>,
+        profiles: &GameProfiles,
+    ) -> bool {
+        if !self.only_in_game || !window_known {
+            return true;
+        }
+        let Some(window) = window else {
+            return true;
+        };
+        if window.is_mirax() {
+            return false;
+        }
+        if profiles.enabled && !profiles.rules.is_empty() {
+            return profiles.rule_for(window).is_some();
+        }
+        true
     }
 
     /// Mira com o gap aumentado em `extra_px` pixels da tela (já considera
@@ -191,6 +225,7 @@ mod tests {
             enabled: true,
             intensity: 10.0,
             return_ms: 400,
+            ..DynamicCrosshair::default()
         }
     }
 
@@ -205,6 +240,38 @@ mod tests {
         assert_eq!(a.update(ms(0), InputActivity::IDLE, &cfg()), 0.0);
         assert_eq!(a.update(ms(500), InputActivity::IDLE, &cfg()), 0.0);
         assert!(!a.is_active());
+    }
+
+    #[test]
+    fn gate_rules() {
+        let on = DynamicCrosshair::default();
+        assert!(on.only_in_game);
+        let none = GameProfiles::default();
+        let editor = ActiveWindow::new("mirax", "");
+        let game = ActiveWindow::new("cs2.exe", "");
+        assert!(!on.reacts_to(true, Some(&editor), &none));
+        assert!(!on.reacts_to(true, Some(&ActiveWindow::new("Mirax.exe", "")), &none));
+        assert!(on.reacts_to(true, Some(&game), &none));
+        // Detecção indisponível ou janela desconhecida: sempre reage.
+        assert!(on.reacts_to(false, Some(&editor), &none));
+        assert!(on.reacts_to(true, None, &none));
+        // Opção desligada: sempre reage.
+        let off = DynamicCrosshair {
+            only_in_game: false,
+            ..on
+        };
+        assert!(off.reacts_to(true, Some(&editor), &none));
+        // Com regras habilitadas, só a janela que casa.
+        let mut rules = GameProfiles {
+            enabled: true,
+            ..GameProfiles::default()
+        };
+        rules.add_rule("cs2", "X").unwrap();
+        assert!(on.reacts_to(true, Some(&game), &rules));
+        assert!(!on.reacts_to(true, Some(&ActiveWindow::new("firefox", "")), &rules));
+        // Regras desligadas: não exige casar.
+        rules.enabled = false;
+        assert!(on.reacts_to(true, Some(&ActiveWindow::new("firefox", "")), &rules));
     }
 
     #[test]
@@ -341,6 +408,7 @@ mod tests {
             enabled: true,
             intensity: 999.0,
             return_ms: 1,
+            ..DynamicCrosshair::default()
         }
         .sanitized();
         assert_eq!(c.intensity, 30.0);

@@ -112,6 +112,11 @@ mod tests {
             d.return_ms,
             mirax_domain::DynamicCrosshair::default().return_ms
         );
+        // state.json antigo, sem o campo: portão de foco ligado.
+        assert!(d.only_in_game);
+
+        std::fs::write(&path, r#"{"dynamic":{"only_in_game":false}}"#).unwrap();
+        assert!(!repo.load().unwrap().dynamic.only_in_game);
     }
 
     #[test]

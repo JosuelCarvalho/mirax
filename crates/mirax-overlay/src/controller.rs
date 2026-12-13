@@ -26,10 +26,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use mirax_application::{
-    AnimationClock, CrosshairRenderer, EditCrosshair, InputActivitySource, InputAvailability,
-    MonotonicClock, ResolveGameProfile,
+    ActiveWindowSupport, AnimationClock, CrosshairRenderer, EditCrosshair, InputActivitySource,
+    InputAvailability, MonotonicClock, ResolveGameProfile,
 };
-use mirax_domain::{pulse, ActiveWindow, AppState, Crosshair, DynamicAnimator, Param};
+use mirax_domain::{
+    pulse, ActiveWindow, AppState, Crosshair, DynamicAnimator, InputActivity, Param,
+};
 
 use crate::frame::Frame;
 
@@ -61,6 +63,8 @@ struct DynamicRuntime {
     /// `None` enquanto o recurso está desligado: nenhum dispositivo aberto.
     source: Option<Box<dyn InputActivitySource>>,
     animator: DynamicAnimator,
+    /// Portão de foco: a entrada só alimenta o animador com ele aberto.
+    gate_open: bool,
 }
 
 pub struct OverlayController {
@@ -174,6 +178,7 @@ impl OverlayController {
             factory,
             source: None,
             animator: DynamicAnimator::new(),
+            gate_open: true,
         });
         self.refresh_dynamic();
         self
@@ -249,6 +254,7 @@ impl OverlayController {
             return;
         };
         rt.animator.reset();
+        rt.gate_open = true;
         if !self.current.dynamic.enabled {
             rt.source = None;
             return;
@@ -287,16 +293,41 @@ impl OverlayController {
             .dynamic
             .as_ref()
             .is_some_and(|rt| rt.animator.is_active());
+        let gate_open = self.dynamic.as_ref().is_some_and(|rt| rt.gate_open);
+        // Portão fechado e parada: a dinâmica não pede quadros (ritmo ocioso).
+        let dynamic_live = self.dynamic_active() && (gate_open || dynamic_moving);
         if self.dynamic_active() && dynamic_moving {
             ANIMATION_ACTIVE_INTERVAL
-        } else if self.pulse_active() || self.dynamic_active() {
+        } else if self.pulse_active() || dynamic_live {
             ANIMATION_INTERVAL
         } else {
             poll
         }
     }
 
-    /// Lê a entrada e avança a mira dinâmica (se ligada e visível).
+    /// Reavalia o portão de foco (leitura barata da janela em foco). Sem
+    /// perfis montados não há como saber a janela: reage sempre.
+    fn gate_is_open(&self) -> bool {
+        let cfg = &self.current.dynamic;
+        if !cfg.only_in_game {
+            return true;
+        }
+        let Some(profiles) = &self.profiles else {
+            return true;
+        };
+        let known = profiles.window_support() == ActiveWindowSupport::Available;
+        let window = if known {
+            profiles.active_window()
+        } else {
+            None
+        };
+        cfg.reacts_to(known, window.as_ref(), &self.current.profiles)
+    }
+
+    /// Lê a entrada e avança a mira dinâmica (se ligada e visível). Com o
+    /// portão de foco fechado a atividade é descartada (o animador decai até
+    /// parar), mas a fonte ainda é lida para manter o estado das teclas
+    /// sincronizado.
     fn step_dynamic(&mut self) {
         if !self.current.overlay.visible || !self.dynamic_active() {
             self.dynamic_px = 0.0;
@@ -304,13 +335,16 @@ impl OverlayController {
         }
         let cfg = self.current.dynamic;
         let now = self.clock.elapsed();
+        let open = self.gate_is_open();
         let Some(rt) = self.dynamic.as_mut() else {
             return;
         };
         let Some(source) = rt.source.as_mut() else {
             return;
         };
-        let activity = source.poll();
+        rt.gate_open = open;
+        let polled = source.poll();
+        let activity = if open { polled } else { InputActivity::IDLE };
         self.dynamic_px = rt.animator.update(now, activity, &cfg);
     }
 
@@ -606,6 +640,7 @@ mod tests {
                 enabled: dynamic,
                 intensity: 10.0,
                 return_ms: 400,
+                ..DynamicCrosshair::default()
             },
             ..AppState::default()
         };
@@ -794,6 +829,7 @@ mod tests {
                 enabled: true,
                 intensity: 10.0,
                 return_ms: 400,
+                ..DynamicCrosshair::default()
             },
             ..AppState::default()
         };
@@ -1060,6 +1096,7 @@ mod tests {
                 enabled: dynamic,
                 intensity: 10.0,
                 return_ms: 400,
+                ..DynamicCrosshair::default()
             },
             ..AppState::default()
         };
@@ -1153,6 +1190,142 @@ mod tests {
 
         window.focus(Some("firefox"));
         assert_eq!(ctl.poll().expect("sai do jogo").size(), (3, 1));
+    }
+
+    // --- portão de foco da mira dinâmica ---
+
+    struct GateWindow {
+        window: Mutex<Option<ActiveWindow>>,
+        supported: bool,
+    }
+    impl ActiveWindowSource for GateWindow {
+        fn support(&self) -> ActiveWindowSupport {
+            if self.supported {
+                ActiveWindowSupport::Available
+            } else {
+                ActiveWindowSupport::Unavailable("sem suporte".into())
+            }
+        }
+        fn active(&self) -> Option<ActiveWindow> {
+            self.window.lock().unwrap().clone()
+        }
+    }
+
+    struct Gate {
+        d: Dyn,
+        window: Arc<GateWindow>,
+    }
+
+    impl Gate {
+        fn focus(&self, id: Option<&str>) {
+            *self.window.window.lock().unwrap() = id.map(|id| ActiveWindow::new(id, ""));
+        }
+        /// Avança 16 ms e anima; devolve a expansão atual.
+        fn tick(&mut self, ms: u64) -> f32 {
+            advance(&self.d, ms);
+            self.d.ctl.animate();
+            self.d.ctl.expansion()
+        }
+    }
+
+    fn gate_setup(only_in_game: bool, supported: bool, focus: Option<&str>) -> Gate {
+        let mut d = both_setup(true, false);
+        let mut s = d.repo.load().unwrap();
+        s.dynamic.only_in_game = only_in_game;
+        d.repo.save(&s).unwrap();
+        let window = Arc::new(GateWindow {
+            window: Mutex::new(focus.map(|id| ActiveWindow::new(id, ""))),
+            supported,
+        });
+        let activity = d.activity.clone();
+        d.ctl = OverlayController::new(
+            EditCrosshair::new(d.repo.clone()),
+            Arc::new(GapRenderer),
+            Box::new(Flag(d.flag.clone())),
+        )
+        .with_clock(d.clock.clone())
+        .with_profiles(ResolveGameProfile::new(
+            Arc::new(UserPresets(vec![])),
+            window.clone(),
+        ))
+        .with_dynamic(Box::new(move || Box::new(FakeSource(activity.clone()))));
+        Gate { d, window }
+    }
+
+    fn fire_for(g: &mut Gate, steps: u32) -> f32 {
+        *g.d.activity.lock().unwrap() = FIRE;
+        let mut e = 0.0;
+        for _ in 0..steps {
+            e = g.tick(16);
+        }
+        e
+    }
+
+    #[test]
+    fn focused_editor_ignores_shots() {
+        let mut g = gate_setup(true, true, Some("mirax"));
+        g.tick(16);
+        assert_eq!(fire_for(&mut g, 20), 0.0);
+        assert_eq!(
+            g.d.ctl.next_delay(POLL),
+            POLL,
+            "ocioso com o portão fechado"
+        );
+    }
+
+    #[test]
+    fn focused_game_reacts_to_shots() {
+        let mut g = gate_setup(true, true, Some("cs2.exe"));
+        g.tick(16);
+        assert!(fire_for(&mut g, 20) > 5.0);
+        assert_eq!(g.d.ctl.next_delay(POLL), ANIMATION_ACTIVE_INTERVAL);
+    }
+
+    #[test]
+    fn switching_from_game_to_editor_decays_and_stops() {
+        let mut g = gate_setup(true, true, Some("cs2.exe"));
+        g.tick(16);
+        assert!(fire_for(&mut g, 20) > 5.0);
+        g.focus(Some("mirax"));
+        // Segue "atirando" na entrada, mas o portão está fechado.
+        let mut last = f32::MAX;
+        for _ in 0..100 {
+            last = g.tick(16);
+        }
+        assert_eq!(last, 0.0);
+        assert_eq!(g.d.ctl.next_delay(POLL), POLL);
+    }
+
+    #[test]
+    fn unavailable_detection_or_unknown_window_reacts_always() {
+        let mut g = gate_setup(true, false, Some("mirax"));
+        g.tick(16);
+        assert!(fire_for(&mut g, 20) > 5.0);
+        let mut g = gate_setup(true, true, None);
+        g.tick(16);
+        assert!(fire_for(&mut g, 20) > 5.0);
+    }
+
+    #[test]
+    fn only_in_game_off_reacts_always() {
+        let mut g = gate_setup(false, true, Some("mirax"));
+        g.tick(16);
+        assert!(fire_for(&mut g, 20) > 5.0);
+    }
+
+    #[test]
+    fn with_rules_only_matching_windows_count() {
+        let mut g = gate_setup(true, true, Some("firefox"));
+        let mut s = g.d.repo.load().unwrap();
+        s.profiles.enabled = true;
+        s.profiles.add_rule("cs2", "X").unwrap();
+        g.d.repo.save(&s).unwrap();
+        *g.d.flag.lock().unwrap() = true;
+        g.d.ctl.poll();
+        g.tick(16);
+        assert_eq!(fire_for(&mut g, 20), 0.0);
+        g.focus(Some("cs2.exe"));
+        assert!(fire_for(&mut g, 20) > 5.0);
     }
 
     fn set_clock_ms(clock: &ManualClock, ms: u64) {
