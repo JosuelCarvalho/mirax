@@ -6,6 +6,12 @@ e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+## [0.2.1] - 2026-12-13
+
+Destaques: a mira dinâmica agora também aumenta o círculo e as demais formas
+redondas ao atirar ou andar, e o README passou a explicar para quem o Mirax foi
+feito.
+
 ### Adicionado
 
 - **Mira dinâmica nas formas redondas**: além do espaço central das cruzes, a
@@ -310,7 +316,8 @@ Primeira versão pública.
   comercial e venda não são permitidos. As dependências de terceiros mantêm
   as próprias licenças.
 
-[Não lançado]: https://github.com/JosuelCarvalho/mirax/compare/v0.2.0...HEAD
+[Não lançado]: https://github.com/JosuelCarvalho/mirax/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/JosuelCarvalho/mirax/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/JosuelCarvalho/mirax/compare/v0.1.4...v0.2.0
 [0.1.4]: https://github.com/JosuelCarvalho/mirax/releases/tag/v0.1.4
 [0.1.3]: https://github.com/JosuelCarvalho/mirax/releases/tag/v0.1.3
