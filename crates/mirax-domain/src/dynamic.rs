@@ -250,6 +250,29 @@ mod tests {
     }
 
     #[test]
+    fn rest_is_reached_and_animation_stops_within_a_bounded_time() {
+        // Atirou e soltou; sem nenhuma entrada o relógio avança e o nível
+        // chega a zero (com return_ms mínimo e com um longo).
+        for return_ms in [80, 400, 1500] {
+            let c = DynamicCrosshair { return_ms, ..cfg() };
+            let mut a = DynamicAnimator::new();
+            a.update(ms(0), FIRE, &c);
+            a.update(ms(300), FIRE, &c);
+            assert!(a.is_active());
+            let mut t = 300;
+            while a.is_active() {
+                t += 16;
+                a.update(ms(t), InputActivity::IDLE, &c);
+                assert!(
+                    t < 300 + 3 * u64::from(return_ms),
+                    "não assentou: {return_ms}"
+                );
+            }
+            assert_eq!(a.extra_px(&c), 0.0);
+        }
+    }
+
+    #[test]
     fn moving_is_weaker_than_firing() {
         let mut a = DynamicAnimator::new();
         a.update(ms(0), MOVE, &cfg());

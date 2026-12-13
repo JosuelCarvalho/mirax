@@ -301,10 +301,12 @@ impl EditorApp {
     fn section_content(&mut self, ui: &mut egui::Ui) {
         let c = &mut self.state.crosshair;
         match self.section {
-            Section::Dinamica => {
-                self.dynamic
-                    .ui(ui, &mut self.state.dynamic, self.services.probe_input)
-            }
+            Section::Dinamica => self.dynamic.ui(
+                ui,
+                &mut self.state.dynamic,
+                c.style.uses(Param::Gap),
+                self.services.probe_input,
+            ),
             Section::Mira => shape::ui(ui, c, &mut self.thumbnails),
             Section::Cor => self.color.ui(ui, c),
             Section::Posicao => position::ui(ui, c),

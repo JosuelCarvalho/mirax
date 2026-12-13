@@ -376,7 +376,15 @@ pressionada?". No Wayland isso só é possível lendo os dispositivos de entrada
 - Custo: com a opção desligada o overlay não faz nada a mais. Ligada, consulta a
   entrada ~30 vezes por segundo e só redesenha enquanto há expansão a decair.
 - O efeito aplica-se ao gap dos estilos que têm gap (cruz, T, X, chevron); o
-  comprimento não muda.
+  comprimento não muda. Em estilos sem espaço central (círculo, ponto etc.) a
+  mira dinâmica não faz nada, e o editor avisa na seção.
+- **A leitura é global**: qualquer clique do botão esquerdo (em qualquer janela,
+  não só no jogo) conta como tiro, e W, A, S, D digitados em qualquer programa
+  contam como movimento. Por isso a mira também se mexe enquanto você clica ou
+  digita fora do jogo. Ao parar, ela volta ao repouso e não redesenha mais.
+- Se o buffer do dispositivo estourar (mouses de taxa alta) e um evento de
+  "soltou" se perder, o overlay consulta ao kernel o estado real das teclas
+  (na hora e a cada 5 s), então a mira não fica presa aberta.
 
 ## Sobre anti-cheat
 

@@ -54,6 +54,7 @@ impl DynamicSection {
         &mut self,
         ui: &mut Ui,
         cfg: &mut DynamicCrosshair,
+        style_has_gap: bool,
         probe: fn() -> InputAvailability,
     ) {
         widgets::page_header(
@@ -62,6 +63,18 @@ impl DynamicSection {
             "A mira se abre quando você atira ou anda e volta suavemente. Soma-se ao pulso, se estiver ligado.",
         );
         let d = DynamicCrosshair::default();
+
+        if cfg.enabled && !style_has_gap {
+            ui.label(
+                RichText::new(
+                    "O estilo atual não tem espaço central, então a mira dinâmica não \
+                     o afeta. Ela só se expande em Cruz, T, X e Chevron.",
+                )
+                .color(theme::WARNING)
+                .strong(),
+            );
+            ui.add_space(8.0);
+        }
 
         widgets::group(ui, "Efeito", None, |card| {
             card.toggle("Ativar mira dinâmica", &mut cfg.enabled);
@@ -95,6 +108,16 @@ impl DynamicSection {
         );
 
         widgets::group(ui, "Entrada e privacidade", None, |card| {
+            card.full(|ui| {
+                ui.label(
+                    RichText::new(
+                        "A leitura é global: qualquer clique do botão esquerdo (em qualquer \
+                         janela) conta como tiro, e W, A, S, D digitados em qualquer programa \
+                         contam como movimento.",
+                    )
+                    .color(theme::TEXT),
+                );
+            });
             card.full(|ui| privacy_notice(ui, &mut self.access, probe));
         });
     }
