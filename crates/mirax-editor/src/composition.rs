@@ -8,13 +8,14 @@ use std::{
 };
 
 use mirax_application::{
-    Autostart, CheckForUpdates, ConfigureUpdates, ControlOverlay, CrosshairRenderer, EditCrosshair,
-    InstallUpdate, LinkOpener, ManagePresets, OverlayProcess, PresetRepository, PreviewBackgrounds,
-    ShareCodec, ShareCrosshair, StateRepository, ToggleVisibility, UpdatePrefsRepository,
+    ActiveWindowSource, Autostart, CheckForUpdates, ConfigureUpdates, ControlOverlay,
+    CrosshairRenderer, EditCrosshair, InstallUpdate, LinkOpener, ManagePresets, ManageProfiles,
+    OverlayProcess, PresetRepository, PreviewBackgrounds, ShareCodec, ShareCrosshair,
+    StateRepository, ToggleVisibility, UpdatePrefsRepository,
 };
 use mirax_domain::Version;
 use mirax_infrastructure::{
-    legacy, AppPaths, Base64ShareCodec, GitHubReleaseSource, ImageCrateLoader,
+    active_window, legacy, AppPaths, Base64ShareCodec, GitHubReleaseSource, ImageCrateLoader,
     JsonPresetRepository, JsonStateRepository, JsonUpdatePrefsRepository, PidFileOverlayProcess,
     SelfUpdater, SteamScreenshotFinder, SystemClock, TinySkiaRenderer,
 };
@@ -36,6 +37,10 @@ pub struct Services {
     pub configure_updates: Arc<ConfigureUpdates>,
     pub install_update: Arc<InstallUpdate>,
     pub backgrounds: Arc<PreviewBackgrounds>,
+    pub profiles: Arc<ManageProfiles>,
+    /// Janela em foco (usada só para "capturar" um programa ao criar regras;
+    /// quem aplica os perfis é o overlay).
+    pub active_window: Arc<dyn ActiveWindowSource>,
 }
 
 impl Services {
@@ -77,6 +82,8 @@ impl Services {
 
         Self {
             edit: Arc::new(EditCrosshair::new(state_repo.clone())),
+            profiles: Arc::new(ManageProfiles::new(state_repo.clone())),
+            active_window: active_window::open(),
             visibility: Arc::new(ToggleVisibility::new(state_repo)),
             presets: Arc::new(ManagePresets::new(preset_repo)),
             share: Arc::new(ShareCrosshair::new(codec)),

@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use mirax_domain::{AppState, Crosshair, Preset, ReleaseInfo, Version};
+use mirax_domain::{ActiveWindow, AppState, Crosshair, Preset, ReleaseInfo, Version};
 
 #[derive(Debug, thiserror::Error)]
 pub enum PortError {
@@ -165,4 +165,24 @@ pub trait ImageLoader: Send + Sync {
 pub trait ScreenshotFinder: Send + Sync {
     /// Caminhos das capturas, das mais recentes para as mais antigas.
     fn find(&self) -> Vec<PathBuf>;
+}
+
+// --- Perfis por jogo --------------------------------------------------------
+
+/// Se a plataforma consegue dizer qual janela está em foco.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ActiveWindowSupport {
+    Available,
+    /// Indisponível, com o motivo para mostrar ao usuário (ex.: o compositor
+    /// não implementa o protocolo necessário).
+    Unavailable(String),
+}
+
+/// Fonte da janela em foco. As leituras são baratas e não bloqueiam: as
+/// implementações mantêm o último valor conhecido (evento ou cache curto).
+pub trait ActiveWindowSource: Send + Sync {
+    fn support(&self) -> ActiveWindowSupport;
+    /// Janela em foco agora; `None` se não houver, não for possível saber ou
+    /// o recurso estiver indisponível.
+    fn active(&self) -> Option<ActiveWindow>;
 }

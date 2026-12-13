@@ -24,7 +24,7 @@ mod gui;
 use std::process::ExitCode;
 
 use mirax_application::{AppError, Visibility};
-use mirax_domain::AppState;
+use mirax_domain::{AppState, GameProfiles};
 #[cfg(target_os = "linux")]
 use mirax_infrastructure::session_env::{self, WaylandEnv};
 
@@ -46,6 +46,7 @@ COMANDOS:
     stop                     Encerra o overlay
     code                     Imprime o código de partilha da mira atual
     import <CÓDIGO>          Aplica uma mira a partir de um código de partilha
+    profiles                 Lista as regras de perfis por jogo (janela em foco → preset)
     -h, --help               Mostra esta ajuda
     -V, --version            Mostra a versão
 
@@ -71,6 +72,7 @@ COMANDOS:
     stop                     Encerra o overlay
     code                     Imprime o código de partilha da mira atual
     import <CÓDIGO>          Aplica uma mira a partir de um código de partilha
+    profiles                 Lista as regras de perfis por jogo (janela em foco → preset)
     -h, --help               Mostra esta ajuda
     -V, --version            Mostra a versão
 
@@ -101,6 +103,7 @@ enum Command {
     Stop,
     Code,
     Import(String),
+    Profiles,
     Help,
     Version,
 }
@@ -123,6 +126,7 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
         "start" => expect_no_more(Command::Start),
         "stop" => expect_no_more(Command::Stop),
         "code" => expect_no_more(Command::Code),
+        "profiles" => expect_no_more(Command::Profiles),
         "import" => match args.len() {
             1 => Err("informe o código: mirax import <CÓDIGO>".into()),
             2 => Ok(Command::Import(args[1].clone())),
@@ -207,9 +211,29 @@ fn run_cli(services: &Services, command: Command) -> Result<(), AppError> {
             })?;
             println!("Mira importada com sucesso");
         }
+        Command::Profiles => print!("{}", format_profiles(&services.profiles.profiles()?)),
         Command::Gui | Command::Help | Command::Version => unreachable!("tratado em main"),
     }
     Ok(())
+}
+
+/// Texto do comando `mirax profiles`.
+fn format_profiles(profiles: &GameProfiles) -> String {
+    let mut out = format!(
+        "Perfis por jogo: {}\n",
+        if profiles.enabled {
+            "ativado"
+        } else {
+            "desativado"
+        }
+    );
+    if profiles.rules.is_empty() {
+        out.push_str("Nenhuma regra. Adicione pelo editor (seção \"Perfis por jogo\").\n");
+    }
+    for (i, rule) in profiles.rules.iter().enumerate() {
+        out.push_str(&format!("{}. {} -> {}\n", i + 1, rule.pattern, rule.preset));
+    }
+    out
 }
 
 fn run_gui(services: Services, #[cfg(target_os = "linux")] wayland: &WaylandEnv) -> ExitCode {
@@ -287,6 +311,24 @@ mod tests {
             Ok(Command::Import("abc".into()))
         );
         assert_eq!(parse_args(&args(&["--help"])), Ok(Command::Help));
+    }
+
+    #[test]
+    fn parses_profiles_command() {
+        assert_eq!(parse_args(&args(&["profiles"])), Ok(Command::Profiles));
+        assert!(parse_args(&args(&["profiles", "x"])).is_err());
+    }
+
+    #[test]
+    fn formats_profiles_listing() {
+        let mut p = GameProfiles::default();
+        assert!(format_profiles(&p).contains("desativado"));
+        assert!(format_profiles(&p).contains("Nenhuma regra"));
+        p.enabled = true;
+        p.add_rule("cs2.exe", "Clássica ciano").unwrap();
+        let text = format_profiles(&p);
+        assert!(text.contains("ativado"));
+        assert!(text.contains("1. cs2.exe -> Clássica ciano"));
     }
 
     #[test]

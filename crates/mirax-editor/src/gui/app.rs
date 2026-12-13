@@ -12,7 +12,7 @@ use super::{
     preview::PreviewPanel,
     sections::{
         color::ColorSection, cs2_pros::Cs2ProsSection, overlay, position, presets::PresetsSection,
-        shape, share::ShareSection, updates::UpdatesSection,
+        profiles::ProfilesSection, shape, share::ShareSection, updates::UpdatesSection,
     },
     sidebar::{sidebar, Section},
     theme,
@@ -54,6 +54,7 @@ pub struct EditorApp {
     color: ColorSection,
     presets: PresetsSection,
     cs2_pros: Cs2ProsSection,
+    profiles: ProfilesSection,
     share: ShareSection,
     updates: UpdatesSection,
     toasts: Toasts,
@@ -101,6 +102,7 @@ impl EditorApp {
             color: ColorSection::default(),
             presets: PresetsSection::new(&services.presets, &mut toasts),
             cs2_pros: Cs2ProsSection::default(),
+            profiles: ProfilesSection::new(services.active_window.clone(), &services.presets),
             share: ShareSection::default(),
             updates: UpdatesSection::new(&services),
             toasts,
@@ -308,6 +310,12 @@ impl EditorApp {
                 .cs2_pros
                 .ui(ui, c, &mut self.thumbnails, &mut self.toasts),
             Section::Partilhar => self.share.ui(ui, &self.services.share, c, &mut self.toasts),
+            Section::Perfis => self.profiles.ui(
+                ui,
+                &self.services.presets,
+                &mut self.state.profiles,
+                &mut self.toasts,
+            ),
             Section::Overlay => {
                 overlay::ui(
                     ui,

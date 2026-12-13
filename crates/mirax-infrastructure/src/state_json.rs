@@ -71,4 +71,44 @@ mod tests {
         assert_eq!(s.crosshair.style, CrosshairStyle::Dot);
         assert!(s.overlay.visible);
     }
+
+    #[test]
+    fn old_state_without_profiles_loads_with_feature_off() {
+        let path = temp_file("old-state");
+        std::fs::write(
+            &path,
+            r#"{"version":1,"crosshair":{"style":"dot"},"overlay":{"visible":false}}"#,
+        )
+        .unwrap();
+        let s = JsonStateRepository::new(path).load().unwrap();
+        assert!(!s.profiles.enabled);
+        assert!(s.profiles.rules.is_empty());
+        assert!(!s.overlay.visible);
+    }
+
+    #[test]
+    fn profiles_roundtrip() {
+        let repo = JsonStateRepository::new(temp_file("profiles"));
+        let mut s = AppState::default();
+        s.profiles.enabled = true;
+        s.profiles.add_rule("cs2.exe", "Clássica ciano").unwrap();
+        s.profiles
+            .add_rule("steam_app_*", "Cruz + ponto verde")
+            .unwrap();
+        repo.save(&s).unwrap();
+        assert_eq!(repo.load().unwrap(), s);
+    }
+
+    #[test]
+    fn partial_profiles_use_defaults() {
+        let path = temp_file("partial-profiles");
+        std::fs::write(
+            &path,
+            r#"{"profiles":{"rules":[{"pattern":"cs2","preset":"A"}]}}"#,
+        )
+        .unwrap();
+        let s = JsonStateRepository::new(path).load().unwrap();
+        assert!(!s.profiles.enabled);
+        assert_eq!(s.profiles.rules.len(), 1);
+    }
 }

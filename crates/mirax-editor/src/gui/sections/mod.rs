@@ -7,6 +7,7 @@ pub mod cs2_pros;
 pub mod overlay;
 pub mod position;
 pub mod presets;
+pub mod profiles;
 pub mod shape;
 pub mod share;
 pub mod updates;

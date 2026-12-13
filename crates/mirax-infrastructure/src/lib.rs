@@ -3,6 +3,7 @@
 //! Implementações concretas das portas definidas em `mirax-application`.
 //! Nada aqui é conhecido pelo domínio nem pelos casos de uso.
 
+pub mod active_window;
 mod atomic;
 pub mod autostart;
 mod dto;

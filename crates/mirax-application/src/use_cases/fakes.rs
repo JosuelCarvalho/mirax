@@ -3,10 +3,11 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
-use mirax_domain::{AppState, Preset, ReleaseInfo, Version};
+use mirax_domain::{ActiveWindow, AppState, Preset, ReleaseInfo, Version};
 
 use crate::ports::{
-    Clock, PortError, PresetRepository, StateRepository, UpdatePrefs, UpdatePrefsRepository,
+    ActiveWindowSource, ActiveWindowSupport, Clock, PortError, PresetRepository, StateRepository,
+    UpdatePrefs, UpdatePrefsRepository,
 };
 
 #[derive(Default)]
@@ -93,5 +94,32 @@ pub fn release(version: &str) -> ReleaseInfo {
         notes: format!("Notas da {version}"),
         page_url: format!("https://example.invalid/releases/v{version}"),
         assets: Vec::new(),
+    }
+}
+
+/// Janela em foco controlável pelo teste.
+pub struct FakeActiveWindow {
+    window: Mutex<Option<ActiveWindow>>,
+    support: ActiveWindowSupport,
+}
+
+impl FakeActiveWindow {
+    pub fn new(id: Option<&str>) -> Self {
+        Self {
+            window: Mutex::new(id.map(|id| ActiveWindow::new(id, ""))),
+            support: ActiveWindowSupport::Available,
+        }
+    }
+    pub fn focus(&self, id: Option<&str>) {
+        *self.window.lock().unwrap() = id.map(|id| ActiveWindow::new(id, ""));
+    }
+}
+
+impl ActiveWindowSource for FakeActiveWindow {
+    fn support(&self) -> ActiveWindowSupport {
+        self.support.clone()
+    }
+    fn active(&self) -> Option<ActiveWindow> {
+        self.window.lock().unwrap().clone()
     }
 }

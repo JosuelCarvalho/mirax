@@ -51,11 +51,12 @@ use std::time::Duration;
 
 use mirax_application::{
     CheckForUpdates, CrosshairRenderer, EditCrosshair, EditorLauncher, InstallUpdate, LinkOpener,
-    ManagePresets, OpenEditor, PresetRepository, StateRepository, ToggleVisibility,
+    ManagePresets, OpenEditor, PresetRepository, ResolveGameProfile, StateRepository,
+    ToggleVisibility,
 };
 use mirax_domain::{AppState, Version};
 use mirax_infrastructure::{
-    legacy, AppPaths, FileChangeDetector, GitHubReleaseSource, JsonPresetRepository,
+    active_window, legacy, AppPaths, FileChangeDetector, GitHubReleaseSource, JsonPresetRepository,
     JsonStateRepository, JsonUpdatePrefsRepository, PidFile, ProcessEditorLauncher, SelfUpdater,
     SystemClock, TinySkiaRenderer,
 };
@@ -173,7 +174,14 @@ fn build_controller(
     renderer: Arc<dyn CrosshairRenderer>,
 ) -> OverlayController {
     let changes = Box::new(FileChangeDetector::new(paths.state_file.clone()));
-    OverlayController::new(EditCrosshair::new(repo), renderer, changes)
+    // Perfis por jogo: a observação da janela em foco roda aqui, no overlay
+    // (o processo sempre vivo). A fonte só abre conexão/consulta o sistema
+    // quando o recurso está ligado em `state.json`.
+    let profiles = ResolveGameProfile::new(
+        Arc::new(JsonPresetRepository::new(paths.presets_file.clone())),
+        active_window::open(),
+    );
+    OverlayController::new(EditCrosshair::new(repo), renderer, changes).with_profiles(profiles)
 }
 
 /// Abre endereços no navegador padrão da plataforma.

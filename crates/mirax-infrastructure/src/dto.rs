@@ -3,7 +3,8 @@
 //! campos ausentes recebem o valor padrão (`#[serde(default)]`).
 
 use mirax_domain::{
-    AppState, Arms, Crosshair, CrosshairStyle, Offset, Outline, OverlayState, Preset, Rgb,
+    AppState, Arms, Crosshair, CrosshairStyle, GameProfiles, Offset, Outline, OverlayState, Preset,
+    ProfileRule, Rgb,
 };
 use serde::{Deserialize, Serialize};
 
@@ -151,12 +152,57 @@ impl Default for OverlayDto {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProfileRuleDto {
+    pub pattern: String,
+    pub preset: String,
+}
+
+/// Perfis por jogo. Ausente em `state.json` antigos (anteriores à 0.2):
+/// `#[serde(default)]` no campo de `StateDto` cai no padrão (desligado, sem regras).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProfilesDto {
+    pub enabled: bool,
+    pub rules: Vec<ProfileRuleDto>,
+}
+
+impl From<&GameProfiles> for ProfilesDto {
+    fn from(p: &GameProfiles) -> Self {
+        Self {
+            enabled: p.enabled,
+            rules: p
+                .rules
+                .iter()
+                .map(|r| ProfileRuleDto {
+                    pattern: r.pattern.clone(),
+                    preset: r.preset.clone(),
+                })
+                .collect(),
+        }
+    }
+}
+
+impl From<ProfilesDto> for GameProfiles {
+    fn from(d: ProfilesDto) -> Self {
+        GameProfiles {
+            enabled: d.enabled,
+            rules: d
+                .rules
+                .into_iter()
+                .map(|r| ProfileRule::new(r.pattern, r.preset))
+                .collect(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StateDto {
     pub version: u32,
     pub crosshair: CrosshairDto,
     pub overlay: OverlayDto,
+    pub profiles: ProfilesDto,
 }
 
 impl From<&AppState> for StateDto {
@@ -167,6 +213,7 @@ impl From<&AppState> for StateDto {
             overlay: OverlayDto {
                 visible: s.overlay.visible,
             },
+            profiles: (&s.profiles).into(),
         }
     }
 }
@@ -178,6 +225,7 @@ impl From<StateDto> for AppState {
             overlay: OverlayState {
                 visible: d.overlay.visible,
             },
+            profiles: d.profiles.into(),
         }
     }
 }
