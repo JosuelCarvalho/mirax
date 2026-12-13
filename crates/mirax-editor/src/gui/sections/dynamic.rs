@@ -1,4 +1,4 @@
-//! Seção "Mira dinâmica": o gap cresce ao atirar/mover e volta suavemente.
+//! Seção "Mira dinâmica": o gap (ou o raio) cresce ao atirar/mover e volta suavemente.
 //!
 //! A simulação da prévia usa o mesmo modelo do overlay, mas com a atividade
 //! vinda de botões da interface: não precisa de permissão nenhuma.
@@ -59,23 +59,22 @@ impl DynamicSection {
         &mut self,
         ui: &mut Ui,
         cfg: &mut DynamicCrosshair,
-        style_has_gap: bool,
+        style_reacts: bool,
         probe: fn() -> InputAvailability,
     ) {
         widgets::page_header(
             ui,
             "Mira dinâmica",
-            "A mira se abre quando você atira ou anda e volta suavemente. Soma-se ao pulso, se estiver ligado.",
+            "A mira se abre quando você atira ou anda e volta suavemente: o espaço central nas cruzes, o raio nas formas redondas. Soma-se ao pulso, se estiver ligado.",
         );
         let d = DynamicCrosshair::default();
 
-        if cfg.enabled && !style_has_gap {
+        if cfg.enabled && !style_reacts {
             widgets::notice(
                 ui,
                 Icon::Alert,
                 theme::pal().warning,
-                "Este estilo não tem espaço no centro, então a mira dinâmica não faz \
-                 efeito. Use Cruz, T, X ou Chevron.",
+                "Ponto e Imagem não reagem à mira dinâmica. Use outro estilo.",
             );
             ui.add_space(theme::GRID);
         }

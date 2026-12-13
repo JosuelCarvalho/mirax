@@ -30,7 +30,7 @@ use mirax_application::{
     InputAvailability, MonotonicClock, ResolveGameProfile,
 };
 use mirax_domain::{
-    pulse, ActiveWindow, AppState, Crosshair, DynamicAnimator, InputActivity, Param,
+    pulse, ActiveWindow, AppState, Crosshair, DynamicAnimator, DynamicCrosshair, InputActivity,
 };
 
 use crate::frame::Frame;
@@ -200,11 +200,11 @@ impl OverlayController {
     }
 
     /// Mira dinâmica ligada, com suporte neste overlay e efeito no estilo
-    /// atual (só estilos com espaçamento reagem).
+    /// atual (reagem estilos com gap ou raio; Ponto e Imagem não).
     fn dynamic_active(&self) -> bool {
         self.dynamic.is_some()
             && self.current.dynamic.enabled
-            && self.effective.style.uses(Param::Gap)
+            && DynamicCrosshair::affects(self.effective.style)
     }
 
     /// Expansão máxima que as animações ligadas podem somar, em pixels.
@@ -400,7 +400,7 @@ mod tests {
     use std::sync::Mutex;
 
     use mirax_application::{PortError, RenderedImage, StateRepository};
-    use mirax_domain::Crosshair;
+    use mirax_domain::{Crosshair, CrosshairStyle};
 
     #[derive(Default)]
     struct MemRepo(Mutex<AppState>);
@@ -1229,8 +1229,18 @@ mod tests {
     }
 
     fn gate_setup(only_in_game: bool, supported: bool, focus: Option<&str>) -> Gate {
+        gate_setup_styled(CrosshairStyle::Cross, only_in_game, supported, focus)
+    }
+
+    fn gate_setup_styled(
+        style: CrosshairStyle,
+        only_in_game: bool,
+        supported: bool,
+        focus: Option<&str>,
+    ) -> Gate {
         let mut d = both_setup(true, false);
         let mut s = d.repo.load().unwrap();
+        s.crosshair.style = style;
         s.dynamic.only_in_game = only_in_game;
         d.repo.save(&s).unwrap();
         let window = Arc::new(GateWindow {
@@ -1326,6 +1336,87 @@ mod tests {
         assert_eq!(fire_for(&mut g, 20), 0.0);
         g.focus(Some("cs2.exe"));
         assert!(fire_for(&mut g, 20) > 5.0);
+    }
+
+    #[test]
+    fn round_shape_respects_the_in_game_gate() {
+        let mut g = gate_setup_styled(CrosshairStyle::Circle, true, true, Some("mirax"));
+        g.tick(16);
+        assert_eq!(fire_for(&mut g, 20), 0.0);
+        g.focus(Some("cs2.exe"));
+        assert!(fire_for(&mut g, 20) > 5.0);
+    }
+
+    // --- mira dinâmica em estilos sem gap (raio) ---
+
+    /// `dyn_setup(true)` com outro estilo de mira.
+    fn styled_dyn(style: CrosshairStyle) -> Dyn {
+        let mut d = dyn_setup(true);
+        let mut s = d.repo.load().unwrap();
+        s.crosshair.style = style;
+        d.repo.save(&s).unwrap();
+        *d.flag.lock().unwrap() = true;
+        d.ctl.poll();
+        d
+    }
+
+    #[test]
+    fn circle_expands_when_firing_then_decays_and_stops() {
+        for style in [
+            CrosshairStyle::Circle,
+            CrosshairStyle::Segmented,
+            CrosshairStyle::Scatter,
+            CrosshairStyle::Triangle,
+        ] {
+            let mut d = styled_dyn(style);
+            let rest = d.ctl.frame();
+            assert_eq!(d.ctl.expansion(), 0.0);
+            assert_eq!(d.ctl.next_delay(POLL), ANIMATION_INTERVAL, "{style:?}");
+
+            let open = fire_until(&mut d, 1000);
+            assert_eq!(d.ctl.expansion(), 10.0, "{style:?}");
+            // Superfície constante: o canvas cobre a expansão máxima.
+            assert_eq!(open.size(), rest.size(), "{style:?}");
+            assert_ne!(open, rest, "{style:?}");
+
+            *d.activity.lock().unwrap() = InputActivity::IDLE;
+            for _ in 0..300 {
+                advance(&d, 16);
+                d.ctl.animate();
+            }
+            assert_eq!(d.ctl.expansion(), 0.0, "{style:?}");
+            assert_eq!(d.ctl.frame(), rest, "{style:?}");
+            assert!(d.ctl.animate().is_none());
+            assert_eq!(d.ctl.next_delay(POLL), ANIMATION_INTERVAL);
+        }
+    }
+
+    #[test]
+    fn dot_and_image_do_not_react() {
+        for style in [CrosshairStyle::Dot, CrosshairStyle::Image] {
+            let mut d = styled_dyn(style);
+            *d.activity.lock().unwrap() = FIRE;
+            advance(&d, 16);
+            d.ctl.animate();
+            advance(&d, 200);
+            assert!(d.ctl.animate().is_none(), "{style:?}");
+            assert_eq!(d.ctl.expansion(), 0.0, "{style:?}");
+            assert_eq!(d.ctl.next_delay(POLL), POLL, "{style:?}");
+        }
+    }
+
+    #[test]
+    fn gap_styles_keep_the_same_behavior() {
+        for style in [
+            CrosshairStyle::Cross,
+            CrosshairStyle::T,
+            CrosshairStyle::X,
+            CrosshairStyle::Chevron,
+        ] {
+            let mut d = styled_dyn(style);
+            fire_until(&mut d, 1000);
+            assert_eq!(d.ctl.expansion(), 10.0, "{style:?}");
+        }
     }
 
     fn set_clock_ms(clock: &ManualClock, ms: u64) {

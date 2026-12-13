@@ -375,9 +375,15 @@ mod tests {
     /// do seu centro: espelho esquerda/direita e, para a cruz completa,
     /// também cima/baixo e a diagonal (braços horizontais = verticais).
     fn assert_symmetric(c: &Crosshair, name: &str) {
-        let img = TinySkiaRenderer::new().render(c);
+        assert_symmetric_expanded(c, 0.0, 0, name);
+    }
+
+    /// Como [`assert_symmetric`], com a expansão (pulso ou mira dinâmica) e
+    /// uma tolerância por canal (curvas suavizadas variam alguns níveis).
+    fn assert_symmetric_expanded(c: &Crosshair, expansion: f32, tol: u8, name: &str) {
+        let img = TinySkiaRenderer::new().render_expanded(c, expansion);
         let n = img.width;
-        let geometry = Geometry::build(c);
+        let geometry = Geometry::build_expanded(c, expansion);
         // Centro em coordenadas de pixel ×2 (ímpar = no meio de um pixel).
         let center2 = n as i64 + (2.0 * geometry.pixel_snap) as i64 - 1;
         let full = c.style == CrosshairStyle::Cross;
@@ -396,10 +402,10 @@ mod tests {
                         [0; 4]
                     }
                 };
-                assert_eq!(
-                    p,
-                    at(mirror(x), y),
-                    "{name}: esquerda/direita em ({x}, {y})"
+                let q = at(mirror(x), y);
+                assert!(
+                    (0..4).all(|i| p[i].abs_diff(q[i]) <= tol),
+                    "{name}: esquerda/direita em ({x}, {y}): {p:?} x {q:?}"
                 );
                 if full {
                     assert_eq!(p, at(x, mirror(y)), "{name}: cima/baixo em ({x}, {y})");
@@ -492,6 +498,66 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn round_shapes_stay_symmetric_when_the_dynamic_crosshair_expands() {
+        use CrosshairStyle as S;
+        for style in [S::Circle, S::Segmented, S::Scatter, S::Square] {
+            for scale in [1.0, 1.125, 1.3] {
+                // Curvas (com ou sem expansão) saem do tiny-skia com pequenas
+                // diferenças entre os lados: suavizadas, toleram alguns níveis;
+                // sem suavização só o Pontos de dispersão (retângulos na grade)
+                // é exatamente simétrico.
+                for antialias in [false, true] {
+                    if !antialias && style != S::Scatter {
+                        continue;
+                    }
+                    let tol = if style == S::Scatter && !antialias {
+                        0
+                    } else {
+                        40
+                    };
+                    for outline in [false, true] {
+                        for e in [0.0, 0.4, 1.5, 7.3, 15.0] {
+                            let mut c = Crosshair {
+                                style,
+                                scale,
+                                antialias,
+                                radius: 9.0,
+                                count: 4,
+                                ..Default::default()
+                            };
+                            c.outline.enabled = outline;
+                            assert_symmetric_expanded(
+                                &c,
+                                e,
+                                tol,
+                                &format!("{style:?} e={e} {c:?}"),
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn circle_grows_with_the_expansion_and_keeps_the_size_budget() {
+        let r = TinySkiaRenderer::new();
+        let c = Crosshair {
+            style: CrosshairStyle::Circle,
+            radius: 6.0,
+            antialias: true,
+            ..Default::default()
+        };
+        let rest = r.render_expanded(&c, 0.0);
+        let wide = r.render_expanded(&c, 8.0);
+        let mid = rest.width / 2;
+        // Em repouso o anel está em 6 px do centro; expandido, em 14 px.
+        assert!(alpha_at(&rest, mid + 6, mid) > 0);
+        assert_eq!(alpha_at(&wide, mid + 6, mid), 0);
+        assert!(wide.width > rest.width, "a imagem cobre a expansão pedida");
     }
 
     #[test]

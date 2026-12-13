@@ -4,7 +4,7 @@
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, RichText};
-use mirax_domain::{AppState, Crosshair, Param};
+use mirax_domain::{AppState, Crosshair, DynamicCrosshair};
 
 use super::{
     brand,
@@ -375,7 +375,7 @@ impl EditorApp {
             Section::Dinamica => self.dynamic.ui(
                 ui,
                 &mut self.state.dynamic,
-                c.style.uses(Param::Gap),
+                DynamicCrosshair::affects(c.style),
                 self.services.probe_input,
             ),
             Section::Mira => shape::ui(ui, c, &mut self.thumbnails),
@@ -431,7 +431,7 @@ impl EditorApp {
             // Simulação da mira dinâmica (só enquanto há atividade simulada).
             // Soma-se ao pulso dentro da prévia (um único caminho de render).
             let extra = self.dynamic.tick(ctx, &self.state.dynamic);
-            let extra = if self.state.crosshair.style.uses(Param::Gap) {
+            let extra = if DynamicCrosshair::affects(self.state.crosshair.style) {
                 extra
             } else {
                 0.0

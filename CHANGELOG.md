@@ -6,6 +6,16 @@ e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Adicionado
+
+- **Mira dinâmica nas formas redondas**: além do espaço central das cruzes, a
+  mira dinâmica agora aumenta o **raio** do círculo, do círculo segmentado, dos
+  pontos de dispersão, do triângulo, do quadrado, do losango e dos colchetes ao
+  atirar ou andar, e ele volta suavemente. A intensidade em pixels vale igual
+  para o gap e para o raio, e soma-se ao pulso. Só Ponto e Imagem não reagem;
+  o aviso da seção foi atualizado. Sem suavização, a expansão cai em pixels
+  inteiros para a mira continuar simétrica.
+
 ## [0.2.0] - 2026-12-13
 
 Destaques: agora dá para importar o código de mira do CS2 direto no Mirax,

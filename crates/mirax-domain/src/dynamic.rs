@@ -1,5 +1,6 @@
-//! Mira dinâmica: o espaçamento (gap) cresce ao atirar ou se mover e volta
-//! suavemente, como nas miras dinâmicas dos jogos.
+//! Mira dinâmica: o espaçamento (gap) das miras em cruz, ou o raio das formas
+//! redondas, cresce ao atirar ou se mover e volta suavemente, como nas miras
+//! dinâmicas dos jogos. A intensidade, em pixels, vale igual para os dois.
 //!
 //! Tudo aqui é puro: o modelo recebe a atividade como um valor
 //! ([`InputActivity`]) e o tempo como um [`Duration`] monotônico injetado
@@ -13,14 +14,14 @@ use std::time::Duration;
 use crate::{
     crosshair::Crosshair,
     profile::{ActiveWindow, GameProfiles},
-    style::Param,
+    style::{CrosshairStyle, Param},
 };
 
 /// Faixas válidas (a interface usa estes limites nos sliders).
 pub mod limits {
     use std::ops::RangeInclusive;
 
-    /// Expansão máxima do gap, em pixels.
+    /// Expansão máxima (gap ou raio), em pixels.
     pub const INTENSITY: RangeInclusive<f32> = 0.0..=30.0;
     /// Tempo para a mira voltar ao repouso, em milissegundos.
     pub const RETURN_MS: RangeInclusive<u32> = 80..=1500;
@@ -39,7 +40,8 @@ const SETTLE_EPSILON: f32 = 0.01;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DynamicCrosshair {
     pub enabled: bool,
-    /// Expansão máxima do gap, em pixels da tela.
+    /// Expansão máxima (do gap ou do raio, conforme o estilo), em pixels da
+    /// tela.
     pub intensity: f32,
     /// Tempo para voltar ao repouso, em milissegundos.
     pub return_ms: u32,
@@ -103,10 +105,17 @@ impl DynamicCrosshair {
         true
     }
 
-    /// Mira com o gap aumentado em `extra_px` pixels da tela (já considera
-    /// a escala). Estilos sem gap voltam inalterados.
+    /// O estilo reage à mira dinâmica? Reage quem tem espaço central (gap) ou
+    /// raio; só Ponto e Imagem ficam parados.
+    pub fn affects(style: CrosshairStyle) -> bool {
+        style.uses(Param::Gap) || style.uses(Param::Radius)
+    }
+
+    /// Mira com o gap (ou o raio, nos estilos sem gap) aumentado em `extra_px`
+    /// pixels da tela (já considera a escala). Estilos que não reagem voltam
+    /// inalterados.
     pub fn apply(&self, c: &Crosshair, extra_px: f32) -> Crosshair {
-        if extra_px <= 0.0 || !c.style.uses(Param::Gap) {
+        if extra_px <= 0.0 || !Self::affects(c.style) {
             return c.clone();
         }
         let scale = if c.scale.is_finite() && c.scale > 0.0 {
@@ -115,7 +124,11 @@ impl DynamicCrosshair {
             1.0
         };
         let mut out = c.clone();
-        out.gap += extra_px / scale;
+        if c.style.uses(Param::Gap) {
+            out.gap += extra_px / scale;
+        } else {
+            out.radius += extra_px / scale;
+        }
         out
     }
 }
@@ -429,6 +442,33 @@ mod tests {
         };
         let out = cfg().apply(&c, 8.0);
         assert_eq!(out.gap, c.gap + 4.0); // 4 * escala 2 = 8 px
+    }
+
+    #[test]
+    fn apply_grows_the_radius_of_round_styles_and_skips_dot_and_image() {
+        use crate::style::CrosshairStyle as S;
+        let round = Crosshair {
+            style: S::Circle,
+            scale: 2.0,
+            ..Crosshair::default()
+        };
+        let out = cfg().apply(&round, 8.0);
+        assert_eq!(out.radius, round.radius + 4.0);
+        assert_eq!(out.gap, round.gap);
+        for style in [S::Circle, S::Segmented, S::Scatter, S::Triangle, S::Square] {
+            assert!(DynamicCrosshair::affects(style), "{style:?}");
+        }
+        for style in [S::Cross, S::T, S::X, S::Chevron, S::Diamond, S::Brackets] {
+            assert!(DynamicCrosshair::affects(style), "{style:?}");
+        }
+        for style in [S::Dot, S::Image] {
+            assert!(!DynamicCrosshair::affects(style), "{style:?}");
+            let c = Crosshair {
+                style,
+                ..Crosshair::default()
+            };
+            assert_eq!(cfg().apply(&c, 8.0), c);
+        }
     }
 
     #[test]

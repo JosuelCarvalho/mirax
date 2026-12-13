@@ -415,6 +415,14 @@ impl Geometry {
     /// `expansion` pixels reais (já com a escala; ver [`crate::pulse`]).
     pub fn build_expanded(c: &Crosshair, expansion: f32) -> Self {
         let strategy = strategy_for(c.style);
+        // Sem suavização, a expansão cai em pixels inteiros: um raio ou gap
+        // fracionário põe a borda exatamente no centro de um pixel, e o
+        // rasterizador desempata para um lado só (mira assimétrica).
+        let expansion = if !c.antialias && expansion.is_finite() {
+            expansion.round()
+        } else {
+            expansion
+        };
         let rotation_deg = (c.rotation + strategy.base_rotation()).rem_euclid(360.0);
         let axis_aligned = rotation_deg % 90.0 == 0.0;
         let pixel_aligned = !c.antialias && axis_aligned;
@@ -809,13 +817,71 @@ mod tests {
         }
         let ring = Crosshair {
             style: CrosshairStyle::Circle,
+            antialias: true,
             ..Default::default()
         };
         assert_eq!(
             Geometry::build_expanded(&ring, 2.5).shapes[0],
             Shape::Ring { radius: 12.5 }
         );
+        // Sem suavização a expansão vira pixels inteiros (simetria).
+        let hard = Crosshair {
+            antialias: false,
+            ..ring
+        };
+        assert_eq!(
+            Geometry::build_expanded(&hard, 2.4).shapes[0],
+            Shape::Ring { radius: 12.0 }
+        );
         assert!(out.extent > base.extent);
+    }
+
+    #[test]
+    fn expansion_grows_the_radius_of_round_shapes_exactly() {
+        use CrosshairStyle as S;
+        let ring = |style, scale| Crosshair {
+            style,
+            scale,
+            radius: 10.0,
+            antialias: true,
+            ..Default::default()
+        };
+        for style in [S::Circle, S::Triangle, S::Square, S::Diamond, S::Brackets] {
+            let base = Geometry::build(&ring(style, 1.0));
+            let out = Geometry::build_expanded(&ring(style, 1.0), 6.0);
+            // O alcance cresce a expansão inteira (até 6 * raiz de 2 nas
+            // formas de canto, cujo alcance é a diagonal).
+            let grown = out.extent - base.extent;
+            assert!(
+                (6.0 - 1e-3..=6.0 * 2f32.sqrt() + 1e-3).contains(&grown),
+                "{style:?}: {} -> {}",
+                base.extent,
+                out.extent
+            );
+        }
+        // Com escala fracionária o raio em pixels cresce exatamente 6.
+        let c = ring(S::Circle, 1.125);
+        let (Shape::Ring { radius: a }, Shape::Ring { radius: b }) = (
+            Geometry::build(&c).shapes[0].clone(),
+            Geometry::build_expanded(&c, 6.0).shapes[0].clone(),
+        ) else {
+            unreachable!()
+        };
+        assert!((b - a - 6.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn dot_and_image_ignore_the_expansion_of_the_radius() {
+        for style in [CrosshairStyle::Dot, CrosshairStyle::Image] {
+            let c = Crosshair {
+                style,
+                ..Default::default()
+            };
+            assert_eq!(
+                Geometry::build_expanded(&c, 5.0).shapes.len(),
+                Geometry::build(&c).shapes.len()
+            );
+        }
     }
 
     #[test]

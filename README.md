@@ -39,8 +39,9 @@ Os dois conversam apenas por um arquivo: `~/.config/mirax/state.json`.
   (offset X/Y) em relação ao centro (seção "Posição e tamanho").
 - Ligar/desligar cada **braço** da cruz individualmente.
 - **Suavização** (antialias) opcional; sem ela as linhas ficam nítidas no pixel.
-- **Mira dinâmica** opcional (desligada por padrão): o gap cresce ao atirar/andar
-  e volta suavemente. Veja "Mira dinâmica e privacidade" abaixo.
+- **Mira dinâmica** opcional (desligada por padrão): o gap (cruz, T, X, chevron) ou o
+  raio (círculo, segmentado, dispersão, triângulo, quadrado, losango, colchetes)
+  cresce ao atirar/andar e volta suavemente. Veja "Mira dinâmica e privacidade" abaixo.
 - **Presets** embutidos + presets do usuário.
 - **Códigos de compartilhamento** (`MRX1-…`, ou `MRX2-…` para miras com os estilos novos ou pulso; códigos antigos `RET1-…` continuam aceitos) para trocar miras com amigos.
 - **Importar o código de mira do CS2** (`CS…`, o mesmo que se cola no jogo; o formato
@@ -386,9 +387,11 @@ pressionada?". No Wayland isso só é possível lendo os dispositivos de entrada
   implementação é um stub "indisponível"). Lá só a simulação na prévia funciona.
 - Custo: com a opção desligada o overlay não faz nada a mais. Ligada, consulta a
   entrada ~30 vezes por segundo e só redesenha enquanto há expansão a decair.
-- O efeito aplica-se ao gap dos estilos que têm gap (cruz, T, X, chevron); o
-  comprimento não muda. Em estilos sem espaço central (círculo, ponto etc.) a
-  mira dinâmica não faz nada, e o editor avisa na seção.
+- O efeito aplica-se ao gap dos estilos que têm gap (cruz, T, X, chevron) e ao
+  raio dos demais (círculo, círculo segmentado, pontos de dispersão, triângulo,
+  quadrado, losango, colchetes); o comprimento não muda. A intensidade, em
+  pixels, vale igual para os dois. Só Ponto e Imagem não reagem, e o editor
+  avisa na seção.
 - **A leitura é global**: qualquer clique do botão esquerdo (em qualquer janela,
   não só no jogo) conta como tiro, e W, A, S, D digitados em qualquer programa
   contam como movimento. Por isso a mira também se mexe enquanto você clica ou
