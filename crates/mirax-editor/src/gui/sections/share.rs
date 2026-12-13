@@ -1,6 +1,6 @@
-//! Seção "Partilhar": exportar a mira como código e importar códigos.
+//! Seção "Compartilhar": exportar a mira como código e importar códigos.
 
-use eframe::egui::{self, vec2, Align, Layout, RichText, Ui};
+use eframe::egui::{self, Align, Layout, RichText, Ui};
 use mirax_application::ShareCrosshair;
 use mirax_domain::Crosshair;
 
@@ -27,7 +27,7 @@ impl ShareSection {
     ) {
         widgets::page_header(
             ui,
-            "Partilhar",
+            "Compartilhar",
             "Envie sua mira como um código curto ou aplique o código de outra pessoa.",
         );
 
@@ -40,11 +40,13 @@ impl ShareSection {
                 card.full(|ui| {
                     // `&mut &str` é um buffer somente leitura: dá para selecionar.
                     let mut view = code.as_str();
-                    ui.add(
-                        egui::TextEdit::singleline(&mut view)
-                            .font(egui::TextStyle::Monospace)
-                            .desired_width(f32::INFINITY)
-                            .margin(vec2(8.0, 6.0)),
+                    widgets::text_field(
+                        ui,
+                        &mut view,
+                        widgets::Field {
+                            mono: true,
+                            ..Default::default()
+                        },
                     )
                     .on_hover_text("Selecione para copiar um trecho, ou use o botão abaixo.");
                     if ui.add(widgets::primary_button("Copiar código")).clicked() {
@@ -54,10 +56,14 @@ impl ShareSection {
             },
         );
 
-        widgets::group(
+        widgets::group_with_help(
             ui,
             "Importar",
-            Some("Também pela linha de comando: mirax code  ·  mirax import <CÓDIGO>"),
+            Some(
+                "Também funciona pelo terminal: “mirax code” mostra o código da mira atual \
+                 e “mirax import <CÓDIGO>” aplica um código.",
+            ),
+            None,
             |card| {
                 card.full(|ui| {
                     ui.label(RichText::new("Cole um código recebido").color(theme::TEXT));
@@ -66,12 +72,14 @@ impl ShareSection {
                         let clicked = ui
                             .add_enabled(can_import, widgets::button("Importar"))
                             .clicked();
-                        let field = ui.add(
-                            egui::TextEdit::singleline(&mut self.import_text)
-                                .hint_text("Código de partilha")
-                                .font(egui::TextStyle::Monospace)
-                                .desired_width(f32::INFINITY)
-                                .margin(vec2(8.0, 6.0)),
+                        let field = widgets::text_field(
+                            ui,
+                            &mut self.import_text,
+                            widgets::Field {
+                                hint: "Código de compartilhamento",
+                                mono: true,
+                                ..Default::default()
+                            },
                         );
                         let enter =
                             field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
@@ -82,7 +90,9 @@ impl ShareSection {
                                     self.import_text.clear();
                                     toasts.ok("Mira importada. Ctrl+Z desfaz.");
                                 }
-                                Err(e) => toasts.error(format!("Código inválido: {e}")),
+                                Err(_) => toasts.error(
+                                    "Esse código não parece válido. Confira se copiou tudo.",
+                                ),
                             }
                         }
                     });

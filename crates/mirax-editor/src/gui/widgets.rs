@@ -43,7 +43,7 @@ pub fn helper(ui: &mut Ui, text: impl Into<String>) {
     );
 }
 
-fn group_title(ui: &mut Ui, title: &str) {
+fn group_title(ui: &mut Ui, title: &str, help: Option<&str>) {
     ui.add_space(4.0);
     ui.horizontal(|ui| {
         ui.add_space(4.0);
@@ -52,8 +52,33 @@ fn group_title(ui: &mut Ui, title: &str) {
                 .font(FontId::new(11.5, theme::semibold()))
                 .color(theme::TEXT_TERTIARY),
         );
+        if let Some(help) = help {
+            help_tip(ui, help);
+        }
     });
     ui.add_space(-2.0);
+}
+
+/// Marca "?" discreta: o texto explicativo aparece ao passar o mouse.
+pub fn help_tip(ui: &mut Ui, text: &str) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
+    let color = if response.hovered() {
+        theme::ACCENT
+    } else {
+        theme::TEXT_TERTIARY
+    };
+    ui.painter()
+        .circle_stroke(rect.center(), 7.5, Stroke::new(1.3_f32, color));
+    ui.painter().text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        "?",
+        FontId::new(11.0, theme::semibold()),
+        color,
+    );
+    response
+        .on_hover_cursor(CursorIcon::Help)
+        .on_hover_text(text)
 }
 
 // ------------------------------------------------------------------ cartões
@@ -71,8 +96,19 @@ pub fn group<R>(
     footnote: Option<&str>,
     add: impl FnOnce(&mut Card<'_>) -> R,
 ) -> R {
+    group_with_help(ui, title, None, footnote, add)
+}
+
+/// Como [`group`], com um "?" ao lado do título que explica o grupo.
+pub fn group_with_help<R>(
+    ui: &mut Ui,
+    title: &str,
+    help: Option<&str>,
+    footnote: Option<&str>,
+    add: impl FnOnce(&mut Card<'_>) -> R,
+) -> R {
     if !title.is_empty() {
-        group_title(ui, title);
+        group_title(ui, title, help);
     }
     let result = egui::Frame::none()
         .fill(theme::CARD)
@@ -186,6 +222,11 @@ impl Card<'_> {
 
     /// Interruptor com rótulo.
     pub fn toggle(&mut self, label: &str, value: &mut bool) -> bool {
+        self.toggle_with_help(label, None, value)
+    }
+
+    /// Interruptor com rótulo e um "?" que explica o ajuste.
+    pub fn toggle_with_help(&mut self, label: &str, help: Option<&str>, value: &mut bool) -> bool {
         self.begin_row();
         let width = self.ui.available_width();
         self.ui
@@ -195,6 +236,9 @@ impl Card<'_> {
                 |ui| {
                     ui.set_min_height(ROW_HEIGHT + 8.0);
                     ui.label(RichText::new(label).color(theme::TEXT));
+                    if let Some(help) = help {
+                        help_tip(ui, help);
+                    }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.add_space(RESET_WIDTH + 4.0);
                         toggle(ui, value).changed()
@@ -469,6 +513,65 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, options: &[(T,
         ui.painter().galley(pos, galley.clone(), color);
     }
     changed
+}
+
+// ------------------------------------------------------------------ campo de texto
+
+/// Opções de [`text_field`].
+#[derive(Default)]
+pub struct Field<'a> {
+    pub hint: &'a str,
+    pub mono: bool,
+    /// `None` ocupa a largura disponível.
+    pub width: Option<f32>,
+    /// Borda vermelha: o conteúdo não é válido.
+    pub invalid: bool,
+    pub char_limit: Option<usize>,
+}
+
+/// Campo de texto de uma linha: fundo próprio, borda fina e anel de foco.
+pub fn text_field(ui: &mut Ui, text: &mut dyn egui::TextBuffer, opts: Field<'_>) -> Response {
+    let background = ui.painter().add(egui::Shape::Noop);
+    let mut edit = egui::TextEdit::singleline(text)
+        .frame(false)
+        .hint_text(opts.hint)
+        .desired_width(opts.width.unwrap_or(f32::INFINITY))
+        .margin(vec2(10.0, 7.0));
+    if opts.mono {
+        edit = edit.font(egui::TextStyle::Monospace);
+    }
+    if let Some(limit) = opts.char_limit {
+        edit = edit.char_limit(limit);
+    }
+    let response = edit.show(ui).response;
+    let focused = response.has_focus();
+    let (stroke, ring) = if opts.invalid {
+        (Stroke::new(1.5_f32, theme::DANGER), false)
+    } else if focused {
+        (Stroke::new(1.5_f32, theme::ACCENT), true)
+    } else if response.hovered() {
+        (Stroke::new(1.0_f32, theme::CONTROL_ACTIVE), false)
+    } else {
+        (Stroke::new(1.0_f32, theme::CARD_STROKE), false)
+    };
+    let rect = response.rect;
+    ui.painter().set(
+        background,
+        egui::epaint::RectShape::new(
+            rect,
+            Rounding::same(theme::RADIUS_CONTROL),
+            theme::FIELD,
+            stroke,
+        ),
+    );
+    if ring {
+        ui.painter().rect_stroke(
+            rect.expand(2.0),
+            Rounding::same(theme::RADIUS_CONTROL + 2.0),
+            Stroke::new(2.0_f32, theme::accent_alpha(70)),
+        );
+    }
+    response
 }
 
 // ------------------------------------------------------------------ pílula

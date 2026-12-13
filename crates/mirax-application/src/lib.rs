@@ -12,7 +12,7 @@ pub use error::{AppError, AppResult};
 pub use ports::{
     Autostart, Clock, CrosshairRenderer, DecodedImage, EditorLauncher, ImageLoader, InstallOutcome,
     LinkOpener, OverlayProcess, PortError, PresetRepository, ReleaseSource, RenderedImage,
-    ScreenshotFinder, ShareCodec, StateRepository, UpdateInstaller, UpdatePrefs,
+    ScreenshotFinder, ShareCodec, StateRepository, ThemeChoice, UpdateInstaller, UpdatePrefs,
     UpdatePrefsRepository,
 };
 pub use use_cases::{

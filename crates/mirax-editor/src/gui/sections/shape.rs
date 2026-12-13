@@ -83,27 +83,29 @@ pub fn ui(ui: &mut Ui, c: &mut Crosshair, thumbs: &mut Thumbnails) {
         );
     }
 
-    widgets::group(
-        ui,
-        "Detalhes",
-        Some("Com bordas suaves desligadas, as linhas ficam nítidas e alinhadas aos pixels."),
-        |card| {
-            if c.style.uses(Param::CenterDot) {
-                card.toggle("Ponto central", &mut c.center_dot);
-                let enabled = c.center_dot;
-                card.slider_if(
-                    enabled,
-                    "Tamanho do ponto",
-                    &mut c.dot_size,
-                    SliderSpec::px(limits::DOT_SIZE, d.dot_size),
-                );
-            }
-            if c.uses(Param::Arms) {
-                card.row("Braços", |ui| arms_chips(ui, c));
-            }
-            card.toggle("Bordas suaves", &mut c.antialias);
-        },
-    );
+    widgets::group(ui, "Detalhes", None, |card| {
+        if c.style.uses(Param::CenterDot) {
+            card.toggle("Ponto central", &mut c.center_dot);
+            let enabled = c.center_dot;
+            card.slider_if(
+                enabled,
+                "Tamanho do ponto",
+                &mut c.dot_size,
+                SliderSpec::px(limits::DOT_SIZE, d.dot_size),
+            );
+        }
+        if c.uses(Param::Arms) {
+            card.row("Lados visíveis", |ui| arms_chips(ui, c));
+        }
+        card.toggle_with_help(
+            "Suavizar bordas",
+            Some(
+                "Deixa as linhas mais lisas. Desligado, ficam nítidas e alinhadas aos \
+                     pixels da tela.",
+            ),
+            &mut c.antialias,
+        );
+    });
 }
 
 fn style_grid(ui: &mut Ui, c: &mut Crosshair, thumbs: &mut Thumbnails) {
@@ -233,11 +235,13 @@ fn image_group(ui: &mut Ui, c: &mut Crosshair) {
             card.full(|ui| {
                 ui.label(RichText::new("Caminho do arquivo").color(theme::TEXT));
                 let mut text = c.image_path.clone().unwrap_or_default();
-                let response = ui.add(
-                    egui::TextEdit::singleline(&mut text)
-                        .hint_text(crate::gui::platform::IMAGE_PATH_HINT)
-                        .desired_width(f32::INFINITY)
-                        .margin(vec2(8.0, 6.0)),
+                let response = widgets::text_field(
+                    ui,
+                    &mut text,
+                    widgets::Field {
+                        hint: crate::gui::platform::IMAGE_PATH_HINT,
+                        ..Default::default()
+                    },
                 );
                 if response.changed() {
                     c.image_path = Some(text);

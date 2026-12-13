@@ -32,7 +32,7 @@ pub struct Cs2ProCrosshair {
     pub rgba: [u8; 4],
     /// Altura da tela em que o jogador usa a mira (o CS2 escala por ela).
     pub screen_height: u16,
-    /// Código de partilha do CS2 ("CS…"), colável no jogo.
+    /// Código de compartilhamento do CS2 ("CS…"), colável no jogo.
     pub share_code: &'static str,
 }
 

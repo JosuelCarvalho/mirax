@@ -47,6 +47,12 @@ pub struct EditorApp {
     history: History<Crosshair>,
     section: Section,
     confirm_reset: bool,
+    /// O modal de restaurar acabou de abrir (foca o botão principal).
+    reset_just_opened: bool,
+    /// Widget com foco no quadro anterior e se nele já houve digitação:
+    /// sem digitação, Ctrl+Z continua desfazendo a mira.
+    focus_seen: Option<egui::Id>,
+    typed_in_focus: bool,
 
     overlay_status: OverlayStatus,
     preview: PreviewPanel,
@@ -95,6 +101,9 @@ impl EditorApp {
             history: History::default(),
             section: Section::Mira,
             confirm_reset: false,
+            reset_just_opened: false,
+            focus_seen: None,
+            typed_in_focus: false,
             overlay_status: OverlayStatus::new(&services.overlay),
             preview: PreviewPanel::new(services.renderer.clone(), services.backgrounds.clone()),
             thumbnails: Thumbnails::new(services.renderer.clone()),
@@ -183,11 +192,36 @@ impl EditorApp {
         }
     }
 
-    /// Atalhos globais. Campos de texto têm prioridade (desfazer do próprio
-    /// campo, copiar a seleção etc.).
+    /// Atalhos globais. Um campo de texto em que o usuário já digitou tem
+    /// prioridade (desfazer do próprio campo, copiar a seleção etc.); com o
+    /// foco no campo mas sem digitação, os atalhos valem para a mira.
     fn handle_shortcuts(&mut self, ctx: &egui::Context) {
-        if ctx.wants_keyboard_input() {
-            return;
+        let typing = ctx.wants_keyboard_input();
+        let focused = ctx.memory(|m| m.focused());
+        if focused != self.focus_seen {
+            self.focus_seen = focused;
+            self.typed_in_focus = false;
+        }
+        if typing {
+            let typed = ctx.input(|i| {
+                i.events.iter().any(|e| {
+                    matches!(
+                        e,
+                        egui::Event::Text(_) | egui::Event::Paste(_) | egui::Event::Cut
+                    ) || matches!(
+                        e,
+                        egui::Event::Key {
+                            key: Key::Backspace | Key::Delete,
+                            pressed: true,
+                            ..
+                        }
+                    )
+                })
+            });
+            self.typed_in_focus |= typed;
+            if self.typed_in_focus {
+                return;
+            }
         }
         let (undo, redo, copy) = ctx.input_mut(|i| {
             // O mais específico primeiro (Ctrl+Shift+Z antes de Ctrl+Z).
@@ -201,7 +235,7 @@ impl EditorApp {
         } else if undo {
             self.undo();
         }
-        if copy && self.section == Section::Partilhar {
+        if copy && !typing && self.section == Section::Compartilhar {
             ShareSection::copy_code(
                 ctx,
                 &self.services.share,
@@ -238,6 +272,7 @@ impl EditorApp {
                 }
                 if actions.reset {
                     self.confirm_reset = true;
+                    self.reset_just_opened = true;
                 }
             });
     }
@@ -307,7 +342,7 @@ impl EditorApp {
             Section::Cs2Pros => self
                 .cs2_pros
                 .ui(ui, c, &mut self.thumbnails, &mut self.toasts),
-            Section::Partilhar => self.share.ui(ui, &self.services.share, c, &mut self.toasts),
+            Section::Compartilhar => self.share.ui(ui, &self.services.share, c, &mut self.toasts),
             Section::Overlay => {
                 overlay::ui(
                     ui,
@@ -373,7 +408,25 @@ impl EditorApp {
                 );
                 ui.add_space(theme::GRID);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add(widgets::primary_button("Restaurar")).clicked() {
+                    let primary = ui.add(widgets::primary_button("Restaurar"));
+                    if self.reset_just_opened {
+                        primary.request_focus();
+                        self.reset_just_opened = false;
+                    }
+                    let enter = ui.input(|i| {
+                        i.events.iter().any(|e| {
+                            matches!(
+                                e,
+                                egui::Event::Key {
+                                    key: Key::Enter,
+                                    pressed: true,
+                                    repeat: false,
+                                    ..
+                                }
+                            )
+                        })
+                    });
+                    if primary.clicked() || enter {
                         self.state.crosshair = Crosshair::default();
                         self.confirm_reset = false;
                         self.toasts

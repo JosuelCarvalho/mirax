@@ -45,7 +45,7 @@ impl CrosshairStyle {
         Self::Image,
     ];
 
-    /// Identificador estável (usado na persistência e nos códigos de partilha).
+    /// Identificador estável (usado na persistência e nos códigos de compartilhamento).
     pub fn id(self) -> &'static str {
         match self {
             Self::Cross => "cross",

@@ -108,7 +108,7 @@ e `Diamond` são `PolygonStrategy { sides, start_deg }`.
 3. **Teste** — o teste `every_style_builds` já percorre `CrosshairStyle::ALL`;
    acrescente um teste específico da forma se ela tiver regras próprias.
 
-Persistência, códigos de partilha, renderizador e editor passam a suportar o
+Persistência, códigos de compartilhamento, renderizador e editor passam a suportar o
 estilo automaticamente (o editor lista `CrosshairStyle::ALL` e mostra só os
 controles para os quais `uses()` retorna `true`).
 
@@ -125,7 +125,7 @@ implementação que respeite o contrato da porta pode substituir outra, sem
 
 As portas são pequenas e focadas (1 a 3 métodos). O overlay só precisa de
 `StateRepository` + `CrosshairRenderer`; ele não depende de presets, códigos
-de partilha ou autostart. `OverlayProcess` e `Autostart` são traits separadas,
+de compartilhamento ou autostart. `OverlayProcess` e `Autostart` são traits separadas,
 mesmo sendo usadas juntas por `ControlOverlay`, porque mudam por motivos
 diferentes (pid-file vs. arquivo `.desktop`).
 
@@ -391,7 +391,7 @@ Regras:
 }
 ```
 
-**Código de partilha**: `MRX1-` + `CrosshairDto` em JSON codificado em Base64
+**Código de compartilhamento**: `MRX1-` + `CrosshairDto` em JSON codificado em Base64
 URL-safe sem padding. O `image_path` nunca é exportado (é um caminho local).
 Na importação também é aceito o prefixo legado `RET1-` (códigos gerados quando
 o projeto se chamava "Retícula"); o conteúdo é o mesmo.
@@ -446,9 +446,9 @@ sobrescrever nada e sem alterar nem apagar o diretório antigo).
 - O formato em disco pode evoluir (renomear campos, `version`, valores padrão)
   sem tocar nas entidades.
 - A conversão DTO → domínio é o ponto natural para **validar** dados vindos de
-  fora (arquivo editado à mão, código de partilha de terceiros), sempre via
+  fora (arquivo editado à mão, código de compartilhamento de terceiros), sempre via
   `Crosshair::sanitized`.
-- O mesmo `CrosshairDto` serve à persistência e aos códigos de partilha, com
+- O mesmo `CrosshairDto` serve à persistência e aos códigos de compartilhamento, com
   uma única fonte de verdade para o formato.
 
 ## Atualizações

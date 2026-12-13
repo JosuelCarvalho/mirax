@@ -44,8 +44,8 @@ COMANDOS:
     hide                     Esconde a mira
     start                    Inicia o overlay
     stop                     Encerra o overlay
-    code                     Imprime o código de partilha da mira atual
-    import <CÓDIGO>          Aplica uma mira a partir de um código de partilha
+    code                     Imprime o código de compartilhamento da mira atual
+    import <CÓDIGO>          Aplica uma mira a partir de um código de compartilhamento
     -h, --help               Mostra esta ajuda
     -V, --version            Mostra a versão
 
@@ -69,8 +69,8 @@ COMANDOS:
     hide                     Esconde a mira
     start                    Inicia o overlay
     stop                     Encerra o overlay
-    code                     Imprime o código de partilha da mira atual
-    import <CÓDIGO>          Aplica uma mira a partir de um código de partilha
+    code                     Imprime o código de compartilhamento da mira atual
+    import <CÓDIGO>          Aplica uma mira a partir de um código de compartilhamento
     -h, --help               Mostra esta ajuda
     -V, --version            Mostra a versão
 

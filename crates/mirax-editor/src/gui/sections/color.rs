@@ -118,12 +118,17 @@ impl ColorSection {
         if !self.hex_editing {
             self.hex = color.to_hex();
         }
-        let response = ui.add(
-            egui::TextEdit::singleline(&mut self.hex)
-                .font(egui::TextStyle::Monospace)
-                .desired_width(84.0)
-                .char_limit(7)
-                .margin(vec2(8.0, 4.0)),
+        let invalid = Rgb::from_hex(&self.hex).is_none();
+        let response = widgets::text_field(
+            ui,
+            &mut self.hex,
+            widgets::Field {
+                mono: true,
+                width: Some(92.0),
+                invalid,
+                char_limit: Some(7),
+                ..Default::default()
+            },
         );
         self.hex_editing = response.has_focus();
         if response.changed() {
@@ -131,9 +136,8 @@ impl ColorSection {
                 *color = rgb;
             }
         }
-        let invalid = Rgb::from_hex(&self.hex).is_none();
-        if invalid && self.hex_editing {
-            response.on_hover_text("Use o formato #rrggbb");
+        if Rgb::from_hex(&self.hex).is_none() {
+            response.on_hover_text("Use o formato #rrggbb, por exemplo #22e5ff.");
         }
     }
 }

@@ -1,6 +1,6 @@
 //! Seção "CS2 Pros": miras de jogadores profissionais, agrupadas por time,
 //! com busca, filtro por time, aplicação com um clique e cópia do código
-//! de partilha do CS2.
+//! de compartilhamento do CS2.
 
 use std::collections::HashSet;
 
@@ -238,11 +238,15 @@ impl Cs2ProsSection {
                         );
                     }
                 });
-            ui.add(
-                egui::TextEdit::singleline(&mut self.query)
-                    .hint_text("Buscar nickname ou time")
-                    .desired_width(ui.available_width())
-                    .margin(vec2(8.0, 6.0)),
+            let width = ui.available_width();
+            widgets::text_field(
+                ui,
+                &mut self.query,
+                widgets::Field {
+                    hint: "Buscar jogador ou time",
+                    width: Some(width),
+                    ..Default::default()
+                },
             );
         });
     }
@@ -271,16 +275,16 @@ impl Cs2ProsSection {
         let hint = ui.painter().text(
             rect.right_center(),
             Align2::RIGHT_CENTER,
-            "Tamanho de 1080p",
+            "Para tela Full HD",
             font,
             theme::TEXT_TERTIARY,
         );
         ui.interact(hint, ui.id().with("cs2-pros-1080p"), Sense::hover())
             .on_hover_cursor(CursorIcon::Help)
             .on_hover_text(
-                "As miras ficam com o tamanho que têm no jogo numa tela de \
-                 1080 px de altura. Se a sua tela for diferente, ajuste em \
-                 “Posição e tamanho” → Escala.",
+                "As miras aparecem com o tamanho que têm no jogo numa tela Full HD \
+                 (1920×1080). Se a sua tela for diferente, ajuste em “Posição e \
+                 tamanho” → Ampliação.",
             );
         ui.add_space(theme::GRID);
     }

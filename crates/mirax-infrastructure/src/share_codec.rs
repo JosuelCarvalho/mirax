@@ -6,10 +6,10 @@ use crate::dto::CrosshairDto;
 
 const PREFIX: &str = "MRX1-";
 /// Prefixo dos códigos gerados quando o projeto se chamava "Retícula".
-/// Continua aceito na importação para não invalidar códigos já partilhados.
+/// Continua aceito na importação para não invalidar códigos já compartilhados.
 const LEGACY_PREFIX: &str = "RET1-";
 
-/// Código de partilha: `MRX1-` + JSON em base64 (URL-safe).
+/// Código de compartilhamento: `MRX1-` + JSON em base64 (URL-safe).
 /// Na importação também aceita o prefixo legado `RET1-`.
 /// O caminho de imagem não é exportado (é local de cada máquina).
 pub struct Base64ShareCodec;

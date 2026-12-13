@@ -36,7 +36,7 @@ Os dois conversam apenas por um arquivo: `~/.config/mirax/state.json`.
 - Ligar/desligar cada **braço** da cruz individualmente.
 - **Suavização** (antialias) opcional; sem ela as linhas ficam nítidas no pixel.
 - **Presets** embutidos + presets do usuário.
-- **Códigos de partilha** (`MRX1-…`; códigos antigos `RET1-…` continuam aceitos) para trocar miras com amigos.
+- **Códigos de compartilhamento** (`MRX1-…`; códigos antigos `RET1-…` continuam aceitos) para trocar miras com amigos.
 - Mostrar/ocultar por **atalho de teclado** (`mirax toggle`).
 - **Prévia ao vivo** sobre fundos de teste: **Cena** (cenário de jogo tático),
   **Minhas capturas** (suas capturas do CS2 feitas com F12 na Steam, ou
@@ -232,8 +232,8 @@ normalmente, só sem o ícone.
 | `mirax hide`            | Oculta a mira (o overlay continua rodando).                 |
 | `mirax start`           | Inicia o processo do overlay em segundo plano.              |
 | `mirax stop`            | Encerra o overlay (de forma limpa; SIGTERM só se não sair em ~1 s). |
-| `mirax code`            | Imprime o código de partilha (`MRX1-…`) da mira atual.      |
-| `mirax import <código>` | Aplica a mira de um código de partilha.                     |
+| `mirax code`            | Imprime o código de compartilhamento (`MRX1-…`) da mira atual.      |
+| `mirax import <código>` | Aplica a mira de um código de compartilhamento.                     |
 | `mirax -h`, `--help`    | Mostra a ajuda.                                             |
 | `mirax -V`, `--version` | Mostra a versão.                                            |
 

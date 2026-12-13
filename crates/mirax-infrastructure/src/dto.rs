@@ -1,4 +1,4 @@
-//! Objetos de transferência (formato em disco / código de partilha).
+//! Objetos de transferência (formato em disco / código de compartilhamento).
 //! Mantêm o domínio livre de `serde` e permitem evoluir o formato:
 //! campos ausentes recebem o valor padrão (`#[serde(default)]`).
 

@@ -12,7 +12,7 @@ pub enum Section {
     Posicao,
     Presets,
     Cs2Pros,
-    Partilhar,
+    Compartilhar,
     Overlay,
 }
 
@@ -24,7 +24,7 @@ impl Section {
             Self::Posicao => "Posição e tamanho",
             Self::Presets => "Presets",
             Self::Cs2Pros => "CS2 Pros",
-            Self::Partilhar => "Partilhar",
+            Self::Compartilhar => "Compartilhar",
             Self::Overlay => "Overlay",
         }
     }
@@ -36,7 +36,7 @@ impl Section {
             Self::Posicao => "📍",
             Self::Presets => "☰",
             Self::Cs2Pros => "🏆",
-            Self::Partilhar => "🔗",
+            Self::Compartilhar => "🔗",
             Self::Overlay => "🖵",
         }
     }
@@ -47,7 +47,7 @@ const GROUPS: [(&str, &[Section]); 3] = [
     ("Editar", &[Section::Mira, Section::Cor, Section::Posicao]),
     (
         "Biblioteca",
-        &[Section::Presets, Section::Cs2Pros, Section::Partilhar],
+        &[Section::Presets, Section::Cs2Pros, Section::Compartilhar],
     ),
     ("Sistema", &[Section::Overlay]),
 ];
