@@ -10,6 +10,7 @@ pub enum Section {
     Mira,
     Cor,
     Posicao,
+    Dinamica,
     Presets,
     Cs2Pros,
     Partilhar,
@@ -22,6 +23,7 @@ impl Section {
             Self::Mira => "Mira",
             Self::Cor => "Cor",
             Self::Posicao => "Posição e tamanho",
+            Self::Dinamica => "Mira dinâmica",
             Self::Presets => "Presets",
             Self::Cs2Pros => "CS2 Pros",
             Self::Partilhar => "Partilhar",
@@ -34,6 +36,7 @@ impl Section {
             Self::Mira => "🎯",
             Self::Cor => "🎨",
             Self::Posicao => "📍",
+            Self::Dinamica => "⚡",
             Self::Presets => "☰",
             Self::Cs2Pros => "🏆",
             Self::Partilhar => "🔗",
@@ -44,7 +47,15 @@ impl Section {
 
 /// (título do grupo, seções)
 const GROUPS: [(&str, &[Section]); 3] = [
-    ("Editar", &[Section::Mira, Section::Cor, Section::Posicao]),
+    (
+        "Editar",
+        &[
+            Section::Mira,
+            Section::Cor,
+            Section::Posicao,
+            Section::Dinamica,
+        ],
+    ),
     (
         "Biblioteca",
         &[Section::Presets, Section::Cs2Pros, Section::Partilhar],

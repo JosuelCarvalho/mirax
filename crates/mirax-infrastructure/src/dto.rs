@@ -3,7 +3,8 @@
 //! campos ausentes recebem o valor padrão (`#[serde(default)]`).
 
 use mirax_domain::{
-    AppState, Arms, Crosshair, CrosshairStyle, Offset, Outline, OverlayState, Preset, Rgb,
+    AppState, Arms, Crosshair, CrosshairStyle, DynamicCrosshair, Offset, Outline, OverlayState,
+    Preset, Rgb,
 };
 use serde::{Deserialize, Serialize};
 
@@ -151,12 +152,48 @@ impl Default for OverlayDto {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DynamicDto {
+    pub enabled: bool,
+    pub intensity: f32,
+    pub return_ms: u32,
+}
+
+impl Default for DynamicDto {
+    fn default() -> Self {
+        DynamicCrosshair::default().into()
+    }
+}
+
+impl From<DynamicCrosshair> for DynamicDto {
+    fn from(d: DynamicCrosshair) -> Self {
+        Self {
+            enabled: d.enabled,
+            intensity: d.intensity,
+            return_ms: d.return_ms,
+        }
+    }
+}
+
+impl From<DynamicDto> for DynamicCrosshair {
+    fn from(d: DynamicDto) -> Self {
+        DynamicCrosshair {
+            enabled: d.enabled,
+            intensity: d.intensity,
+            return_ms: d.return_ms,
+        }
+        .sanitized()
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StateDto {
     pub version: u32,
     pub crosshair: CrosshairDto,
     pub overlay: OverlayDto,
+    pub dynamic: DynamicDto,
 }
 
 impl From<&AppState> for StateDto {
@@ -167,6 +204,7 @@ impl From<&AppState> for StateDto {
             overlay: OverlayDto {
                 visible: s.overlay.visible,
             },
+            dynamic: s.dynamic.into(),
         }
     }
 }
@@ -178,6 +216,7 @@ impl From<StateDto> for AppState {
             overlay: OverlayState {
                 visible: d.overlay.visible,
             },
+            dynamic: d.dynamic.into(),
         }
     }
 }

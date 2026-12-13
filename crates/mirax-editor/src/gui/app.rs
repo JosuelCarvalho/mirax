@@ -11,8 +11,8 @@ use super::{
     overlay_status::OverlayStatus,
     preview::PreviewPanel,
     sections::{
-        color::ColorSection, cs2_pros::Cs2ProsSection, overlay, position, presets::PresetsSection,
-        shape, share::ShareSection, updates::UpdatesSection,
+        color::ColorSection, cs2_pros::Cs2ProsSection, dynamic::DynamicSection, overlay, position,
+        presets::PresetsSection, shape, share::ShareSection, updates::UpdatesSection,
     },
     sidebar::{sidebar, Section},
     theme,
@@ -54,6 +54,7 @@ pub struct EditorApp {
     color: ColorSection,
     presets: PresetsSection,
     cs2_pros: Cs2ProsSection,
+    dynamic: DynamicSection,
     share: ShareSection,
     updates: UpdatesSection,
     toasts: Toasts,
@@ -101,6 +102,7 @@ impl EditorApp {
             color: ColorSection::default(),
             presets: PresetsSection::new(&services.presets, &mut toasts),
             cs2_pros: Cs2ProsSection::default(),
+            dynamic: DynamicSection::default(),
             share: ShareSection::default(),
             updates: UpdatesSection::new(&services),
             toasts,
@@ -294,6 +296,10 @@ impl EditorApp {
     fn section_content(&mut self, ui: &mut egui::Ui) {
         let c = &mut self.state.crosshair;
         match self.section {
+            Section::Dinamica => {
+                self.dynamic
+                    .ui(ui, &mut self.state.dynamic, self.services.probe_input)
+            }
             Section::Mira => shape::ui(ui, c, &mut self.thumbnails),
             Section::Cor => self.color.ui(ui, c),
             Section::Posicao => position::ui(ui, c),
@@ -326,8 +332,10 @@ impl EditorApp {
             .fill(theme::BG_WINDOW)
             .inner_margin(egui::Margin::same(20.0));
         egui::CentralPanel::default().frame(frame).show(ctx, |ui| {
-            self.preview
-                .ui(ui, &self.state.crosshair, self.state.overlay.visible);
+            // Simulação da mira dinâmica (só enquanto há atividade simulada).
+            let extra = self.dynamic.tick(ctx, &self.state.dynamic);
+            let crosshair = self.state.dynamic.apply(&self.state.crosshair, extra);
+            self.preview.ui(ui, &crosshair, self.state.overlay.visible);
         });
     }
 

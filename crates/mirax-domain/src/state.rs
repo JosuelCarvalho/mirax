@@ -1,4 +1,4 @@
-use crate::crosshair::Crosshair;
+use crate::{crosshair::Crosshair, dynamic::DynamicCrosshair};
 
 /// Estado do overlay na tela.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -18,12 +18,15 @@ impl Default for OverlayState {
 pub struct AppState {
     pub crosshair: Crosshair,
     pub overlay: OverlayState,
+    /// Mira dinâmica (opcional, desligada por padrão).
+    pub dynamic: DynamicCrosshair,
 }
 
 impl AppState {
     pub fn sanitized(self) -> Self {
         Self {
             crosshair: self.crosshair.sanitized(),
+            dynamic: self.dynamic.sanitized(),
             ..self
         }
     }

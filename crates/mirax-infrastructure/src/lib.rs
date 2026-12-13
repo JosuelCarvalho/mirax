@@ -8,6 +8,7 @@ pub mod autostart;
 mod dto;
 pub mod editor_launcher;
 pub mod images;
+pub mod input;
 pub mod legacy;
 mod os_process;
 pub mod paths;
@@ -33,6 +34,9 @@ pub use autostart::DesktopFileAutostart;
 pub use autostart::RegistryRunAutostart;
 pub use editor_launcher::ProcessEditorLauncher;
 pub use images::ImageCrateLoader;
+#[cfg(target_os = "linux")]
+pub use input::EvdevActivitySource;
+pub use input::{open_input_source, probe_input_access, UnavailableActivitySource};
 pub use paths::{AppPaths, Platform};
 pub use pid_file::PidFile;
 pub use presets_json::JsonPresetRepository;

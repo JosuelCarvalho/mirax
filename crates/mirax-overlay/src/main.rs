@@ -173,7 +173,13 @@ fn build_controller(
     renderer: Arc<dyn CrosshairRenderer>,
 ) -> OverlayController {
     let changes = Box::new(FileChangeDetector::new(paths.state_file.clone()));
-    OverlayController::new(EditCrosshair::new(repo), renderer, changes)
+    // Mira dinâmica: a fonte de entrada só é criada se o usuário a ligar.
+    // `t0` dá um relógio monotônico (o modelo só precisa de diferenças).
+    let t0 = std::time::Instant::now();
+    OverlayController::new(EditCrosshair::new(repo), renderer, changes).with_dynamic(
+        Box::new(mirax_infrastructure::open_input_source),
+        Box::new(move || t0.elapsed()),
+    )
 }
 
 /// Abre endereços no navegador padrão da plataforma.
@@ -243,7 +249,8 @@ fn run_linux(overlay: Overlay) -> Result<(), wayland::WaylandError> {
     let initial = controller.frame();
     let quit = flags.quit;
     let result = wayland::run(initial, POLL_INTERVAL, move || {
-        tick::next(&mut controller, &pid_file, &quit)
+        let action = tick::next(&mut controller, &pid_file, &quit);
+        (action, controller.next_interval(POLL_INTERVAL))
     });
     if let Some(tray) = tray {
         tray.shutdown();

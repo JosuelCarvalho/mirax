@@ -35,6 +35,8 @@ Os dois conversam apenas por um arquivo: `~/.config/mirax/state.json`.
   (offset X/Y) em relação ao centro (seção "Posição e tamanho").
 - Ligar/desligar cada **braço** da cruz individualmente.
 - **Suavização** (antialias) opcional; sem ela as linhas ficam nítidas no pixel.
+- **Mira dinâmica** opcional (desligada por padrão): o gap cresce ao atirar/andar
+  e volta suavemente. Veja "Mira dinâmica e privacidade" abaixo.
 - **Presets** embutidos + presets do usuário.
 - **Códigos de partilha** (`MRX1-…`; códigos antigos `RET1-…` continuam aceitos) para trocar miras com amigos.
 - Mostrar/ocultar por **atalho de teclado** (`mirax toggle`).
@@ -301,11 +303,47 @@ da janela do gamescope — ele não é injetado dentro do gamescope.
 - Em monitores com escala fracionária, confira o centro com o deslocamento
   (offset) se necessário.
 
+## Mira dinâmica e privacidade
+
+A seção **Mira dinâmica** do editor (desligada por padrão) faz o espaçamento da
+mira crescer ao atirar e ao andar e voltar suavemente. Você ajusta a
+intensidade (px) e o tempo de retorno, e pode **simular o efeito na prévia**
+com os botões "Tiro" e "Andar", sem permissão nenhuma.
+
+Para o overlay reagir ao jogo de verdade, no Linux ele precisa saber só duas
+coisas: "botão esquerdo do mouse pressionado?" e "alguma tecla W/A/S/D
+pressionada?". No Wayland isso só é possível lendo os dispositivos de entrada
+(`/dev/input/event*`, via evdev):
+
+- **Só ocorre se você ligar a opção.** Desligada, nenhum dispositivo é aberto.
+- **Exige o grupo `input`** (sem root): `sudo usermod -aG input $USER` e sair e
+  entrar na sessão. Atenção: esse grupo dá a qualquer programa do seu usuário
+  acesso de leitura ao teclado e ao mouse; conceda só se concordar. O botão
+  "Verificar permissão" do editor apenas testa se é possível abrir os
+  dispositivos, sem ler eventos.
+- **Leitura passiva**: nenhum dispositivo é "agarrado" (o jogo recebe tudo
+  normalmente) e o jogo não é tocado de nenhuma forma (sem memória, sem injeção).
+- **Nada do que é digitado é capturado**: de todos os eventos, só são
+  considerados cinco códigos (botão esquerdo, W, A, S, D); o resto é descartado
+  na hora. O que existe em memória são dois booleanos ("atirando", "andando"),
+  que **não são registrados, gravados em disco nem enviados**.
+- Sem permissão, ou sem dispositivos, o overlay segue normal e a mira só não se
+  expande (uma linha de diagnóstico vai para o terminal).
+- **Windows:** a leitura de entrada **não está implementada** (a porta existe, a
+  implementação é um stub "indisponível"). Lá só a simulação na prévia funciona.
+- Custo: com a opção desligada o overlay não faz nada a mais. Ligada, consulta a
+  entrada ~30 vezes por segundo e só redesenha enquanto há expansão a decair.
+- O efeito aplica-se ao gap dos estilos que têm gap (cruz, T, X, chevron); o
+  comprimento não muda.
+
 ## Sobre anti-cheat
 
 O Mirax é **uma janela separada** desenhada pelo compositor. Ele **não lê
 nem escreve na memória do jogo**, não injeta bibliotecas e não interage com o
 processo do jogo de forma alguma — é equivalente a colar um adesivo no monitor.
+A **mira dinâmica** opcional lê a entrada de forma passiva (ver acima), também
+sem tocar o jogo; ainda assim, é um recurso a mais que reage à sua atividade, e
+cabe a você avaliar as regras de cada plataforma antes de ligá-lo.
 
 Mesmo assim, **as regras são de cada plataforma**. Plataformas de terceiros
 (como FACEIT, ESEA e ligas/campeonatos) podem proibir miras de overlay.

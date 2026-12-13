@@ -4,6 +4,22 @@ Todas as mudanças relevantes do Mirax são registradas aqui.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/)
 e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+### Adicionado
+
+- **Mira dinâmica (opcional, desligada por padrão).** Nova seção "Mira dinâmica"
+  no editor: o espaçamento (gap) da mira aumenta ao atirar e ao andar e volta
+  suavemente (ataque rápido, decaimento exponencial), com ajuste de intensidade
+  e do tempo de retorno. Há botões para simular o efeito na prévia sem
+  nenhuma permissão. No Linux, para reagir ao jogo, o overlay lê de forma
+  passiva o botão esquerdo do mouse e as teclas W, A, S, D em `/dev/input`
+  (exige o grupo `input`, sem root); sem permissão nada quebra, a mira só não
+  se expande. Nada é gravado nem enviado (ver "Mira dinâmica e privacidade" no
+  README). No Windows a leitura de entrada ainda não existe (só a simulação).
+- O `state.json` ganhou a seção opcional `dynamic`; arquivos antigos continuam
+  válidos.
+
 ## [0.1.4] - 2026-12-09
 
 ### Adicionado
