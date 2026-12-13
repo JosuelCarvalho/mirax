@@ -9,8 +9,9 @@ use std::{
 
 use mirax_application::{
     Autostart, CheckForUpdates, ConfigureUpdates, ControlOverlay, CrosshairRenderer, EditCrosshair,
-    InstallUpdate, LinkOpener, ManagePresets, OverlayProcess, PresetRepository, PreviewBackgrounds,
-    ShareCodec, ShareCrosshair, StateRepository, ToggleVisibility, UpdatePrefsRepository,
+    InputAvailability, InstallUpdate, LinkOpener, ManagePresets, OverlayProcess, PresetRepository,
+    PreviewBackgrounds, ShareCodec, ShareCrosshair, StateRepository, ToggleVisibility,
+    UpdatePrefsRepository,
 };
 use mirax_domain::Version;
 use mirax_infrastructure::{
@@ -36,6 +37,8 @@ pub struct Services {
     pub configure_updates: Arc<ConfigureUpdates>,
     pub install_update: Arc<InstallUpdate>,
     pub backgrounds: Arc<PreviewBackgrounds>,
+    /// Verifica (sem ler eventos) se a entrada pode ser lida, para a mira dinâmica.
+    pub probe_input: fn() -> InputAvailability,
 }
 
 impl Services {
@@ -99,6 +102,7 @@ impl Services {
                 Arc::new(SteamScreenshotFinder::from_env()),
                 Arc::new(ImageCrateLoader),
             )),
+            probe_input: mirax_infrastructure::probe_input_access,
         }
     }
 }

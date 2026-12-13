@@ -1,0 +1,353 @@
+//! Mira dinâmica: o espaçamento (gap) cresce ao atirar ou se mover e volta
+//! suavemente, como nas miras dinâmicas dos jogos.
+//!
+//! Tudo aqui é puro: o modelo recebe a atividade como um valor
+//! ([`InputActivity`]) e o tempo como um [`Duration`] monotônico injetado
+//! por quem chama, sem relógio nem dispositivo — por isso é testável.
+//!
+//! A atividade é só "atirando?" e "movendo?": nenhuma tecla ou posição é
+//! guardada.
+
+use std::time::Duration;
+
+use crate::{crosshair::Crosshair, style::Param};
+
+/// Faixas válidas (a interface usa estes limites nos sliders).
+pub mod limits {
+    use std::ops::RangeInclusive;
+
+    /// Expansão máxima do gap, em pixels.
+    pub const INTENSITY: RangeInclusive<f32> = 0.0..=30.0;
+    /// Tempo para a mira voltar ao repouso, em milissegundos.
+    pub const RETURN_MS: RangeInclusive<u32> = 80..=1500;
+}
+
+/// Constante de tempo do ataque (subida rápida), em milissegundos.
+const ATTACK_MS: f32 = 40.0;
+/// O retorno é exponencial; `return_ms` é o tempo até restar ~2 % (e^-4).
+const DECAY_TIME_CONSTANTS: f32 = 4.0;
+/// Nível relativo do movimento (atirar vale 1,0).
+const MOVING_LEVEL: f32 = 0.5;
+/// Abaixo disto o nível é considerado repouso (a animação para).
+const SETTLE_EPSILON: f32 = 0.01;
+
+/// Configuração (persistida). Desligada por padrão.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DynamicCrosshair {
+    pub enabled: bool,
+    /// Expansão máxima do gap, em pixels da tela.
+    pub intensity: f32,
+    /// Tempo para voltar ao repouso, em milissegundos.
+    pub return_ms: u32,
+}
+
+impl Default for DynamicCrosshair {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            intensity: 8.0,
+            return_ms: 300,
+        }
+    }
+}
+
+impl DynamicCrosshair {
+    /// Força os valores para dentro das faixas válidas.
+    pub fn sanitized(self) -> Self {
+        let intensity = if self.intensity.is_finite() {
+            self.intensity
+                .clamp(*limits::INTENSITY.start(), *limits::INTENSITY.end())
+        } else {
+            Self::default().intensity
+        };
+        Self {
+            intensity,
+            return_ms: self
+                .return_ms
+                .clamp(*limits::RETURN_MS.start(), *limits::RETURN_MS.end()),
+            ..self
+        }
+    }
+
+    /// Mira com o gap aumentado em `extra_px` pixels da tela (já considera
+    /// a escala). Estilos sem gap voltam inalterados.
+    pub fn apply(&self, c: &Crosshair, extra_px: f32) -> Crosshair {
+        if extra_px <= 0.0 || !c.style.uses(Param::Gap) {
+            return c.clone();
+        }
+        let scale = if c.scale.is_finite() && c.scale > 0.0 {
+            c.scale
+        } else {
+            1.0
+        };
+        let mut out = c.clone();
+        out.gap += extra_px / scale;
+        out
+    }
+}
+
+/// O que o jogador está fazendo agora, segundo a entrada. Só booleanos.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct InputActivity {
+    /// Botão esquerdo do mouse pressionado.
+    pub firing: bool,
+    /// Alguma tecla de movimento (WASD) pressionada.
+    pub moving: bool,
+}
+
+impl InputActivity {
+    pub const IDLE: Self = Self {
+        firing: false,
+        moving: false,
+    };
+
+    /// Nível-alvo (0 a 1) para esta atividade.
+    fn target(self) -> f32 {
+        if self.firing {
+            1.0
+        } else if self.moving {
+            MOVING_LEVEL
+        } else {
+            0.0
+        }
+    }
+}
+
+/// Animação: sobe rápido até o alvo e decai exponencialmente.
+#[derive(Debug, Clone, Default)]
+pub struct DynamicAnimator {
+    level: f32,
+    last: Option<Duration>,
+}
+
+impl DynamicAnimator {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Avança até `now` (relógio monotônico injetado) e devolve a expansão
+    /// extra do gap, em pixels.
+    pub fn update(
+        &mut self,
+        now: Duration,
+        activity: InputActivity,
+        cfg: &DynamicCrosshair,
+    ) -> f32 {
+        let dt_ms = match self.last {
+            Some(last) => now.saturating_sub(last).as_secs_f32() * 1000.0,
+            None => 0.0,
+        };
+        self.last = Some(now);
+
+        let target = activity.target();
+        if target > self.level {
+            let alpha = 1.0 - (-dt_ms / ATTACK_MS).exp();
+            self.level += (target - self.level) * alpha;
+        } else {
+            let tau = cfg.return_ms.max(1) as f32 / DECAY_TIME_CONSTANTS;
+            self.level = target + (self.level - target) * (-dt_ms / tau).exp();
+            if target == 0.0 && self.level < SETTLE_EPSILON {
+                self.level = 0.0;
+            }
+        }
+        self.extra_px(cfg)
+    }
+
+    /// Expansão atual em pixels.
+    pub fn extra_px(&self, cfg: &DynamicCrosshair) -> f32 {
+        self.level * cfg.intensity.max(0.0)
+    }
+
+    /// Ainda há expansão a decair (a animação precisa de novos quadros).
+    pub fn is_active(&self) -> bool {
+        self.level > 0.0
+    }
+
+    /// Volta ao repouso imediatamente.
+    pub fn reset(&mut self) {
+        *self = Self::default();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FIRE: InputActivity = InputActivity {
+        firing: true,
+        moving: false,
+    };
+    const MOVE: InputActivity = InputActivity {
+        firing: false,
+        moving: true,
+    };
+
+    fn ms(n: u64) -> Duration {
+        Duration::from_millis(n)
+    }
+
+    fn cfg() -> DynamicCrosshair {
+        DynamicCrosshair {
+            enabled: true,
+            intensity: 10.0,
+            return_ms: 400,
+        }
+    }
+
+    #[test]
+    fn disabled_by_default() {
+        assert!(!DynamicCrosshair::default().enabled);
+    }
+
+    #[test]
+    fn idle_stays_at_zero() {
+        let mut a = DynamicAnimator::new();
+        assert_eq!(a.update(ms(0), InputActivity::IDLE, &cfg()), 0.0);
+        assert_eq!(a.update(ms(500), InputActivity::IDLE, &cfg()), 0.0);
+        assert!(!a.is_active());
+    }
+
+    #[test]
+    fn first_update_does_not_jump() {
+        let mut a = DynamicAnimator::new();
+        assert_eq!(a.update(ms(123_456), FIRE, &cfg()), 0.0);
+    }
+
+    #[test]
+    fn attack_is_fast_and_reaches_intensity() {
+        let mut a = DynamicAnimator::new();
+        a.update(ms(0), FIRE, &cfg());
+        let after_40 = a.update(ms(40), FIRE, &cfg());
+        // Uma constante de tempo: ~63 % da intensidade.
+        assert!((after_40 - 6.32).abs() < 0.05, "{after_40}");
+        let after_300 = a.update(ms(300), FIRE, &cfg());
+        assert!(after_300 > 9.9 && after_300 <= 10.0, "{after_300}");
+    }
+
+    #[test]
+    fn decay_is_exponential_and_returns_within_configured_time() {
+        let mut a = DynamicAnimator::new();
+        a.update(ms(0), FIRE, &cfg());
+        a.update(ms(500), FIRE, &cfg()); // ~máximo
+        let peak = a.extra_px(&cfg());
+        let half = a.update(ms(600), InputActivity::IDLE, &cfg());
+        // tau = 100 ms: após 100 ms resta 1/e.
+        assert!((half - peak * (-1.0f32).exp()).abs() < 0.05, "{half}");
+        // Em return_ms (400 ms) resta ~2 %.
+        let end = a.update(ms(1000), InputActivity::IDLE, &cfg());
+        assert!(end < peak * 0.03, "{end}");
+    }
+
+    #[test]
+    fn settles_to_exact_zero_and_stops_being_active() {
+        let mut a = DynamicAnimator::new();
+        a.update(ms(0), FIRE, &cfg());
+        a.update(ms(300), FIRE, &cfg());
+        assert!(a.is_active());
+        a.update(ms(400), InputActivity::IDLE, &cfg());
+        assert_eq!(a.update(ms(5000), InputActivity::IDLE, &cfg()), 0.0);
+        assert!(!a.is_active());
+    }
+
+    #[test]
+    fn moving_is_weaker_than_firing() {
+        let mut a = DynamicAnimator::new();
+        a.update(ms(0), MOVE, &cfg());
+        let moving = a.update(ms(1000), MOVE, &cfg());
+        assert!((moving - 5.0).abs() < 0.05, "{moving}");
+        let firing = a.update(ms(2000), FIRE, &cfg());
+        assert!(firing > moving);
+    }
+
+    #[test]
+    fn stopping_fire_while_moving_decays_to_moving_level() {
+        let mut a = DynamicAnimator::new();
+        a.update(ms(0), FIRE, &cfg());
+        a.update(ms(500), FIRE, &cfg());
+        let later = a.update(ms(3000), MOVE, &cfg());
+        assert!((later - 5.0).abs() < 0.05, "{later}");
+    }
+
+    #[test]
+    fn longer_return_time_decays_slower() {
+        let slow = DynamicCrosshair {
+            return_ms: 1200,
+            ..cfg()
+        };
+        let (mut a, mut b) = (DynamicAnimator::new(), DynamicAnimator::new());
+        for (an, c) in [(&mut a, cfg()), (&mut b, slow)] {
+            an.update(ms(0), FIRE, &c);
+            an.update(ms(500), FIRE, &c);
+        }
+        let fast = a.update(ms(700), InputActivity::IDLE, &cfg());
+        let slow_v = b.update(ms(700), InputActivity::IDLE, &slow);
+        assert!(slow_v > fast);
+    }
+
+    #[test]
+    fn clock_going_backwards_is_ignored() {
+        let mut a = DynamicAnimator::new();
+        a.update(ms(1000), FIRE, &cfg());
+        assert_eq!(a.update(ms(500), FIRE, &cfg()), 0.0);
+    }
+
+    #[test]
+    fn zero_intensity_never_expands() {
+        let off = DynamicCrosshair {
+            intensity: 0.0,
+            ..cfg()
+        };
+        let mut a = DynamicAnimator::new();
+        a.update(ms(0), FIRE, &off);
+        assert_eq!(a.update(ms(500), FIRE, &off), 0.0);
+    }
+
+    #[test]
+    fn reset_returns_to_rest() {
+        let mut a = DynamicAnimator::new();
+        a.update(ms(0), FIRE, &cfg());
+        a.update(ms(300), FIRE, &cfg());
+        a.reset();
+        assert!(!a.is_active());
+        assert_eq!(a.extra_px(&cfg()), 0.0);
+    }
+
+    #[test]
+    fn sanitized_clamps_and_rejects_nan() {
+        let c = DynamicCrosshair {
+            enabled: true,
+            intensity: 999.0,
+            return_ms: 1,
+        }
+        .sanitized();
+        assert_eq!(c.intensity, 30.0);
+        assert_eq!(c.return_ms, 80);
+        let n = DynamicCrosshair {
+            intensity: f32::NAN,
+            ..DynamicCrosshair::default()
+        }
+        .sanitized();
+        assert_eq!(n.intensity, DynamicCrosshair::default().intensity);
+    }
+
+    #[test]
+    fn apply_adds_gap_in_screen_pixels_regardless_of_scale() {
+        let c = Crosshair {
+            scale: 2.0,
+            ..Crosshair::default()
+        };
+        let out = cfg().apply(&c, 8.0);
+        assert_eq!(out.gap, c.gap + 4.0); // 4 * escala 2 = 8 px
+    }
+
+    #[test]
+    fn apply_is_noop_without_extra_or_for_styles_without_gap() {
+        let c = Crosshair::default();
+        assert_eq!(cfg().apply(&c, 0.0), c);
+        let d = Crosshair {
+            style: crate::style::CrosshairStyle::Dot,
+            ..Crosshair::default()
+        };
+        assert_eq!(cfg().apply(&d, 5.0), d);
+    }
+}

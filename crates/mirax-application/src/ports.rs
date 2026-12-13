@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use mirax_domain::{AppState, Crosshair, Preset, ReleaseInfo, Version};
+use mirax_domain::{AppState, Crosshair, InputActivity, Preset, ReleaseInfo, Version};
 
 #[derive(Debug, thiserror::Error)]
 pub enum PortError {
@@ -165,4 +165,30 @@ pub trait ImageLoader: Send + Sync {
 pub trait ScreenshotFinder: Send + Sync {
     /// Caminhos das capturas, das mais recentes para as mais antigas.
     fn find(&self) -> Vec<PathBuf>;
+}
+
+// --- Mira dinâmica ----------------------------------------------------------
+
+/// Situação da fonte de atividade de entrada.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InputAvailability {
+    /// Lendo `devices` dispositivos de entrada.
+    Ready { devices: usize },
+    /// Existem dispositivos, mas o usuário não tem permissão de leitura
+    /// (no Linux: faltar o grupo `input`).
+    PermissionDenied,
+    /// Nenhum dispositivo de entrada encontrado.
+    NoDevices,
+    /// Sem implementação nesta plataforma (Windows: ainda não existe).
+    Unsupported,
+}
+
+/// Fonte de atividade do jogador (atirando / movendo), só como booleanos.
+///
+/// Contrato de privacidade: a implementação não pode guardar, registrar nem
+/// transmitir o que lê; só devolve o estado atual.
+pub trait InputActivitySource {
+    fn availability(&self) -> InputAvailability;
+    /// Lê a entrada pendente e devolve o estado atual (sem bloquear).
+    fn poll(&mut self) -> InputActivity;
 }

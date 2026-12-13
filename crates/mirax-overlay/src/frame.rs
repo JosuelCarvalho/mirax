@@ -41,6 +41,30 @@ impl Frame {
         }
     }
 
+    /// Centraliza o quadro numa tela transparente de `width` x `height`.
+    /// Se o quadro não couber, ou a diferença for ímpar (o centro deslocaria
+    /// meio pixel), devolve o quadro como está.
+    pub fn centered_in(self, width: u32, height: u32) -> Self {
+        let (dw, dh) = (
+            width.checked_sub(self.width),
+            height.checked_sub(self.height),
+        );
+        let (Some(dw), Some(dh)) = (dw, dh) else {
+            return self;
+        };
+        if dw % 2 != 0 || dh % 2 != 0 || (dw == 0 && dh == 0) {
+            return self;
+        }
+        let mut out = Self::transparent(width, height);
+        let (x0, y0) = ((dw / 2) as usize, (dh / 2) as usize);
+        let row = self.width as usize * 4;
+        for y in 0..self.height as usize {
+            let dst = ((y + y0) * width as usize + x0) * 4;
+            out.argb[dst..dst + row].copy_from_slice(&self.argb[y * row..(y + 1) * row]);
+        }
+        out
+    }
+
     /// Garante tamanho mínimo 2x2: `set_size(0, 0)` sem âncoras é erro de
     /// protocolo no layer-shell.
     pub fn non_empty(self) -> Self {
@@ -108,6 +132,27 @@ mod tests {
     fn empty_frame_becomes_minimal_transparent() {
         assert_eq!(Frame::transparent(0, 0).non_empty().size(), (2, 2));
         assert_eq!(Frame::transparent(4, 6).non_empty().size(), (4, 6));
+    }
+
+    #[test]
+    fn centered_in_pads_symmetrically() {
+        let f = Frame::from_rgba_premultiplied(2, 2, &[255, 255, 255, 255].repeat(4));
+        let c = f.centered_in(4, 4);
+        assert_eq!(c.size(), (4, 4));
+        let px = |x: usize, y: usize| c.argb[(y * 4 + x) * 4 + 3];
+        assert_eq!(px(0, 0), 0);
+        assert_eq!(px(1, 1), 255);
+        assert_eq!(px(2, 2), 255);
+        assert_eq!(px(3, 3), 0);
+        assert_eq!(px(0, 1), 0);
+    }
+
+    #[test]
+    fn centered_in_keeps_frame_when_it_cannot_be_centered() {
+        let f = Frame::transparent(4, 4);
+        assert_eq!(f.clone().centered_in(2, 2), f); // não cabe
+        assert_eq!(f.clone().centered_in(5, 5), f); // diferença ímpar
+        assert_eq!(f.clone().centered_in(4, 4), f); // já do tamanho
     }
 
     #[test]

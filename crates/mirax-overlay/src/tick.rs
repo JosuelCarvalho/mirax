@@ -28,7 +28,10 @@ pub fn next(controller: &mut OverlayController, pid_file: &Path, quit: &AtomicBo
         eprintln!("mirax-overlay: arquivo de PID removido; encerrando");
         return Tick::Quit;
     }
-    match controller.poll() {
+    if let Some(frame) = controller.poll() {
+        return Tick::Redraw(frame);
+    }
+    match controller.animate() {
         Some(frame) => Tick::Redraw(frame),
         None => Tick::Idle,
     }

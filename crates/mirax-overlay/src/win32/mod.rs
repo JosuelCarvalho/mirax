@@ -402,6 +402,7 @@ pub fn run(overlay: Overlay, poll: Duration) -> Result<(), Win32Error> {
     }
 
     let mut ticks: u32 = 0;
+    let mut current_ms = poll.as_millis() as u32;
     // SAFETY: MSG é POD.
     let mut msg: MSG = unsafe { std::mem::zeroed() };
     'outer: loop {
@@ -427,6 +428,14 @@ pub fn run(overlay: Overlay, poll: Duration) -> Result<(), Win32Error> {
                         Tick::Idle => {}
                         Tick::Redraw(frame) => window.present(frame),
                         Tick::Quit => break 'outer,
+                    }
+                    // Intervalo mais curto só com a mira dinâmica ligada (no
+                    // Windows a fonte de entrada ainda é um stub: não anima).
+                    let wanted = controller.next_interval(poll).as_millis() as u32;
+                    if wanted != current_ms {
+                        // SAFETY: mesma janela e mesmo id: apenas troca o período.
+                        unsafe { SetTimer(host.0, POLL_TIMER, wanted, None) };
+                        current_ms = wanted;
                     }
                 }
                 Event::Hotkey(id) => {

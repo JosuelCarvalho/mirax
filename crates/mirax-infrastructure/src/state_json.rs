@@ -70,5 +70,29 @@ mod tests {
         let s = JsonStateRepository::new(path).load().unwrap();
         assert_eq!(s.crosshair.style, CrosshairStyle::Dot);
         assert!(s.overlay.visible);
+        // state.json antigo, sem a seção "dynamic": mira dinâmica desligada.
+        assert_eq!(s.dynamic, mirax_domain::DynamicCrosshair::default());
+        assert!(!s.dynamic.enabled);
+    }
+
+    #[test]
+    fn dynamic_roundtrip_and_partial_fields() {
+        let path = temp_file("dynamic");
+        let repo = JsonStateRepository::new(path.clone());
+        let mut s = AppState::default();
+        s.dynamic.enabled = true;
+        s.dynamic.intensity = 12.0;
+        s.dynamic.return_ms = 500;
+        repo.save(&s).unwrap();
+        assert_eq!(repo.load().unwrap(), s);
+
+        std::fs::write(&path, r#"{"dynamic":{"enabled":true,"intensity":999}}"#).unwrap();
+        let d = repo.load().unwrap().dynamic;
+        assert!(d.enabled);
+        assert_eq!(d.intensity, 30.0);
+        assert_eq!(
+            d.return_ms,
+            mirax_domain::DynamicCrosshair::default().return_ms
+        );
     }
 }

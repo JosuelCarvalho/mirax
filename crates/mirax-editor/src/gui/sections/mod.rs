@@ -4,6 +4,7 @@
 
 pub mod color;
 pub mod cs2_pros;
+pub mod dynamic;
 pub mod overlay;
 pub mod position;
 pub mod presets;
