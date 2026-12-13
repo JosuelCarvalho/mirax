@@ -1,4 +1,4 @@
-use crate::{color::Rgb, crosshair::Crosshair, style::CrosshairStyle};
+use crate::{color::Rgb, crosshair::Crosshair, pulse::Pulse, style::CrosshairStyle};
 
 /// Mira salva com um nome.
 #[derive(Debug, Clone, PartialEq)]
@@ -108,6 +108,62 @@ pub fn builtin_presets() -> Vec<Preset> {
                 radius: 8.0,
                 thickness: 1.5,
                 antialias: true,
+                ..base.clone()
+            },
+        ),
+        Preset::builtin(
+            "Anel segmentado",
+            Crosshair {
+                style: CrosshairStyle::Segmented,
+                color: Rgb::GREEN,
+                radius: 12.0,
+                thickness: 2.0,
+                count: 4,
+                segment_gap: 24.0,
+                center_dot: true,
+                dot_size: 2.0,
+                antialias: true,
+                ..base.clone()
+            },
+        ),
+        Preset::builtin(
+            "Anel pulsante",
+            Crosshair {
+                style: CrosshairStyle::Segmented,
+                color: Rgb::MAGENTA,
+                radius: 10.0,
+                thickness: 1.5,
+                count: 6,
+                segment_gap: 16.0,
+                antialias: true,
+                pulse: Pulse {
+                    enabled: true,
+                    period: 2.0,
+                    amplitude: 3.0,
+                },
+                ..base.clone()
+            },
+        ),
+        Preset::builtin(
+            "Quatro pontos",
+            Crosshair {
+                style: CrosshairStyle::Scatter,
+                color: Rgb::YELLOW,
+                radius: 7.0,
+                count: 4,
+                dot_size: 2.0,
+                ..base.clone()
+            },
+        ),
+        Preset::builtin(
+            "Dispersão hexagonal",
+            Crosshair {
+                style: CrosshairStyle::Scatter,
+                radius: 9.0,
+                count: 6,
+                dot_size: 2.0,
+                center_dot: true,
+                antialias: true,
                 ..base
             },
         ),
@@ -126,6 +182,16 @@ mod tests {
         names.dedup();
         assert_eq!(names.len(), presets.len());
         assert!(presets.iter().all(|p| p.builtin));
+    }
+
+    #[test]
+    fn builtins_cover_the_new_shapes_and_pulse() {
+        let presets = builtin_presets();
+        let has = |style| presets.iter().any(|p| p.crosshair.style == style);
+        assert!(has(CrosshairStyle::Segmented) && has(CrosshairStyle::Scatter));
+        assert!(presets
+            .iter()
+            .any(|p| crate::pulse::is_active(&p.crosshair)));
     }
 
     #[test]

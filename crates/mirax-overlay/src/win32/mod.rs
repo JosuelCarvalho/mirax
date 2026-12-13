@@ -41,7 +41,7 @@ use std::path::Path;
 use std::ptr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{GetLastError, HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::Storage::FileSystem::{GetFileType, FILE_TYPE_DISK, FILE_TYPE_PIPE};
@@ -74,8 +74,8 @@ const WM_TRAY: u32 = WM_APP + 1;
 /// Há [`Job`]s na fila (enviada pelas threads de fundo).
 const WM_JOBS: u32 = WM_APP + 2;
 const POLL_TIMER: usize = 1;
-/// A cada quantos tiques reafirmar "sempre no topo" (~1 s com 150 ms).
-const RAISE_EVERY: u32 = 7;
+/// De quanto em quanto tempo reafirmar "sempre no topo".
+const RAISE_EVERY: Duration = Duration::from_secs(1);
 
 /// Erro de inicialização da janela.
 #[derive(Debug)]
@@ -332,8 +332,8 @@ pub fn run(overlay: Overlay, poll: Duration) -> Result<(), Win32Error> {
         return Err(Win32Error::last("SetTimer"));
     }
 
-    let mut ticks: u32 = 0;
-    let mut current_ms = poll.as_millis() as u32;
+    let mut last_raise = Instant::now();
+    let mut period = poll;
     // SAFETY: MSG é POD.
     let mut msg: MSG = unsafe { std::mem::zeroed() };
     'outer: loop {
@@ -351,9 +351,9 @@ pub fn run(overlay: Overlay, poll: Duration) -> Result<(), Win32Error> {
         while let Some(event) = pop() {
             match event {
                 Event::Tick => {
-                    ticks = ticks.wrapping_add(1);
-                    if ticks.is_multiple_of(RAISE_EVERY) {
+                    if last_raise.elapsed() >= RAISE_EVERY {
                         window.raise();
+                        last_raise = Instant::now();
                     }
                     crate::shortcuts::pump(&shortcuts, &controller);
                     match tick::next(&mut controller, &pid_file, &flags.quit) {
@@ -361,13 +361,16 @@ pub fn run(overlay: Overlay, poll: Duration) -> Result<(), Win32Error> {
                         Tick::Redraw(frame) => window.present(frame),
                         Tick::Quit => break 'outer,
                     }
-                    // Intervalo mais curto só com a mira dinâmica ligada (no
-                    // Windows a fonte de entrada ainda é um stub: não anima).
-                    let wanted = controller.next_interval(poll).as_millis() as u32;
-                    if wanted != current_ms {
-                        // SAFETY: mesma janela e mesmo id: apenas troca o período.
-                        unsafe { SetTimer(host.0, POLL_TIMER, wanted, None) };
-                        current_ms = wanted;
+                    // Pulso ou mira dinâmica ativos: quadros mais frequentes;
+                    // senão, só o intervalo normal de verificação.
+                    let wanted = controller.next_delay(poll);
+                    if wanted != period {
+                        // SAFETY: mesmo temporizador criado acima (o id é reaproveitado).
+                        if unsafe { SetTimer(host.0, POLL_TIMER, wanted.as_millis() as u32, None) }
+                            != 0
+                        {
+                            period = wanted;
+                        }
                     }
                 }
                 Event::Hotkey(id) => {

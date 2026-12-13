@@ -59,7 +59,7 @@ impl DynamicSection {
         widgets::page_header(
             ui,
             "Mira dinâmica",
-            "O espaçamento da mira aumenta ao atirar e ao andar e volta suavemente.",
+            "A mira se abre quando você atira ou anda e volta suavemente. Soma-se ao pulso, se estiver ligado.",
         );
         let d = DynamicCrosshair::default();
 

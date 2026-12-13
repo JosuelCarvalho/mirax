@@ -70,7 +70,7 @@ Cada caso de uso é uma `struct` com uma única razão para mudar
 | `EditCrosshair`     | ler e gravar a mira ativa (`current`, `commit`, `apply`) | `StateRepository`               |
 | `ToggleVisibility`  | mostrar/ocultar/alternar (`execute(Visibility)`)     | `StateRepository`                   |
 | `ManagePresets`     | listar, salvar e apagar presets                      | `PresetRepository`                  |
-| `ShareCrosshair`    | exportar/importar códigos `MRX1-…`                   | `ShareCodec`                        |
+| `ShareCrosshair`    | exportar/importar códigos `MRX1-…`/`MRX2-…`                 | `ShareCodec`                        |
 | `ControlOverlay`    | iniciar/parar o overlay e o autostart                | `OverlayProcess`, `Autostart`       |
 | `OpenEditor`        | abrir o editor (instância única, pela bandeja)       | `EditorLauncher`                    |
 
@@ -322,6 +322,29 @@ silenciosa, reabre o overlay. Só instalações feitas pelo instalador (com
 `unins000.exe` ao lado) se atualizam; a versão `.zip` abre a página da
 release.
 
+## Animações do overlay (pulso + mira dinâmica)
+
+Duas animações independentes coexistem e se **somam** numa única expansão em
+pixels reais:
+
+- **Pulso** (`mirax_domain::pulse`): periódico e autônomo, parte do estilo da
+  mira (`Crosshair::pulse`).
+- **Mira dinâmica** (`mirax_domain::dynamic`): reage a tiro e movimento
+  (`AppState::dynamic`), lidos de `InputActivitySource`.
+
+`OverlayController` é o único lugar que as combina: `expansion()` =
+`quantize(pulso(t) + dinâmica)`, entregue a `CrosshairRenderer::render_expanded`
+(único caminho de desenho; o editor usa o mesmo na prévia). O relógio é a
+trait `AnimationClock` (injetável nos testes), usado pelas duas. O tamanho da
+superfície não muda a cada quadro: o renderizador já cobre a expansão máxima do
+pulso e, com a dinâmica ligada, o controlador fixa o canvas pela soma das
+expansões máximas e centraliza cada quadro nele (`Frame::centered_in`).
+
+Agendamento (`OverlayController::next_delay`, usado pelos laços Wayland e
+Win32): intervalo de verificação normal (150 ms) com nada animando ou a mira
+oculta; ~33 ms com pulso ou dinâmica ligados; ~16 ms enquanto a dinâmica se
+move. `animate()` só devolve quadro quando a expansão total quantizada mudou.
+
 ## Formato de persistência
 
 Arquivos em `~/.config/mirax/`:
@@ -372,7 +395,7 @@ Regras:
 
 - `style` usa o identificador estável de `CrosshairStyle::id()`:
   `cross`, `t`, `x`, `dot`, `circle`, `chevron`, `triangle`, `square`,
-  `diamond`, `brackets`, `image`.
+  `diamond`, `brackets`, `segmented`, `scatter`, `image`.
 - Cores em `#rrggbb`.
 - `image_path` só aparece quando definido (estilo `image`).
 - **Campos ausentes recebem o valor padrão** (`#[serde(default)]`), então um
@@ -391,10 +414,14 @@ Regras:
 }
 ```
 
-**Código de partilha**: `MRX1-` + `CrosshairDto` em JSON codificado em Base64
-URL-safe sem padding. O `image_path` nunca é exportado (é um caminho local).
-Na importação também é aceito o prefixo legado `RET1-` (códigos gerados quando
-o projeto se chamava "Retícula"); o conteúdo é o mesmo.
+**Código de partilha**: `MRX1-` (ou `MRX2-`, ver abaixo) + `CrosshairDto` em
+JSON codificado em Base64 URL-safe sem padding. O código sai como `MRX2-`
+só quando a mira usa algo que a versão 1 não conhece (estilos `segmented` /
+`scatter` ou pulso ligado); as demais continuam `MRX1-`, legíveis por
+qualquer versão. A importação aceita `MRX1-`, `MRX2-`, o legado `RET1-` (códigos gerados
+quando o projeto se chamava "Retícula"; mesmo conteúdo) e os códigos de mira
+do CS2 (`CS…` / `CSGO-…`, decodificados em `mirax-domain`). O `image_path`
+nunca é exportado (é um caminho local).
 
 ### Migração do nome antigo
 

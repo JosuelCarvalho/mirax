@@ -69,8 +69,10 @@ impl std::error::Error for WaylandError {}
 
 /// Abre a superfície de overlay e roda o laço até ser fechado ou até
 /// `tick` devolver [`Tick::Quit`].
-/// `tick` devolve também quanto esperar até a próxima chamada (a mira
-/// dinâmica pede intervalos curtos só enquanto está ligada).
+///
+/// `tick` devolve também quanto esperar até a próxima chamada: o intervalo
+/// de verificação normal, ou o da animação enquanto há pulso ou mira
+/// dinâmica ativos.
 pub fn run<F>(initial: Frame, poll_interval: Duration, mut tick: F) -> Result<(), WaylandError>
 where
     F: FnMut() -> (Tick, Duration) + 'static,

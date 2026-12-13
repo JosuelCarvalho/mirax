@@ -20,6 +20,12 @@ pub struct Dimensions {
     pub dot: f32,
     pub arms: Arms,
     pub round_dot: bool,
+    /// Quantidade de arcos / pontos.
+    pub count: u32,
+    /// Espaço angular entre arcos, em graus.
+    pub segment_gap: f32,
+    /// Medidas arredondadas para a grade de pixels (sem suavização).
+    pub snap: bool,
 }
 
 impl Dimensions {
@@ -33,7 +39,28 @@ impl Dimensions {
             dot: c.dot_size * s,
             arms: c.arms,
             round_dot: c.antialias,
+            count: c.count,
+            segment_gap: c.segment_gap,
+            snap: false,
         }
+    }
+
+    /// Afasta a mira do centro: braços ganham espaço central e as formas
+    /// com raio, raio. Único ponto onde uma expansão (pulso ou qualquer
+    /// outra fonte) entra na geometria. Sem suavização o valor é
+    /// arredondado, para a mira continuar simétrica na grade de pixels.
+    fn expanded(mut self, expansion: f32) -> Self {
+        if !expansion.is_finite() || expansion == 0.0 {
+            return self;
+        }
+        let e = if self.snap {
+            expansion.round()
+        } else {
+            expansion
+        };
+        self.gap += e;
+        self.radius = (self.radius + e).max(0.0);
+        self
     }
 
     /// Medidas em pixels inteiros para estilos feitos de retângulos
@@ -56,7 +83,9 @@ impl Dimensions {
         let thickness = px(raw.thickness);
         let free = ((c.gap - c.thickness / 2.0) * s).round();
         let mut dot = px(raw.dot).max(1.0);
-        if c.style != CrosshairStyle::Dot && dot % 2.0 != thickness % 2.0 {
+        if !matches!(c.style, CrosshairStyle::Dot | CrosshairStyle::Scatter)
+            && dot % 2.0 != thickness % 2.0
+        {
             dot += 1.0;
         }
         Self {
@@ -64,6 +93,7 @@ impl Dimensions {
             length: px(raw.length),
             gap: thickness / 2.0 + free,
             dot,
+            snap: true,
             ..raw
         }
     }
@@ -239,6 +269,80 @@ impl ShapeStrategy for BracketsStrategy {
     }
 }
 
+/// Anel dividido em `count` arcos. Os espaços ficam centrados nos ângulos
+/// `-90° + i·(360°/count)` (o primeiro, no topo), então a mira é simétrica
+/// em relação ao eixo vertical. A rotação da mira gira o conjunto.
+struct SegmentedStrategy;
+
+impl ShapeStrategy for SegmentedStrategy {
+    fn shapes(&self, d: &Dimensions) -> Vec<Shape> {
+        let r = d.radius;
+        if r <= 0.0 || d.count == 0 {
+            return Vec::new();
+        }
+        let n = d.count as f32;
+        let slot = 360.0 / n;
+        // Os arcos nunca somem por completo, mesmo com espaço máximo.
+        let gap = d.segment_gap.clamp(0.0, slot * 0.9);
+        // A ponta do traço é quadrada e avança meia espessura além do arco:
+        // recuar essa folga faz o espaço visível ser o pedido.
+        let trim = (d.thickness / 2.0 / r).to_degrees();
+        let sweep = (slot - gap - 2.0 * trim).max(1.0);
+        let steps = ((sweep.to_radians() * r / 1.5).ceil() as usize).clamp(2, 180);
+        (0..d.count)
+            .map(|i| {
+                let center = -90.0 + slot * (i as f32 + 0.5);
+                let points = (0..=steps)
+                    .map(|k| {
+                        let a = (center + sweep * (k as f32 / steps as f32 - 0.5)).to_radians();
+                        Point::new(r * a.cos(), r * a.sin())
+                    })
+                    .collect();
+                Shape::Polyline {
+                    points,
+                    closed: false,
+                }
+            })
+            .collect()
+    }
+}
+
+/// `count` pontos em círculo de raio `radius`, o primeiro no topo.
+/// Sem suavização, as posições caem em pixels inteiros.
+struct ScatterStrategy;
+
+impl ShapeStrategy for ScatterStrategy {
+    fn shapes(&self, d: &Dimensions) -> Vec<Shape> {
+        (0..d.count)
+            .map(|i| {
+                let a = (-90.0 + 360.0 * i as f32 / d.count as f32).to_radians();
+                let (mut x, mut y) = (d.radius * a.cos(), d.radius * a.sin());
+                if d.snap {
+                    // O arredondamento prévio absorve o ruído de ponto
+                    // flutuante em empates (ex.: 4,4999997 vs 4,5000001),
+                    // que de outro modo quebraria a simetria.
+                    let snap = |v: f32| ((v * 1000.0).round() / 1000.0).round();
+                    (x, y) = (snap(x), snap(y));
+                }
+                if d.round_dot {
+                    Shape::DiscAt {
+                        x,
+                        y,
+                        radius: d.dot / 2.0,
+                    }
+                } else {
+                    Shape::Rect {
+                        x: x - d.dot / 2.0,
+                        y: y - d.dot / 2.0,
+                        w: d.dot,
+                        h: d.dot,
+                    }
+                }
+            })
+            .collect()
+    }
+}
+
 /// Imagem: não há formas vetoriais, o adaptador de renderização desenha o PNG.
 struct ImageStrategy;
 
@@ -277,6 +381,8 @@ pub fn strategy_for(style: CrosshairStyle) -> Box<dyn ShapeStrategy> {
             start_deg: -90.0,
         }),
         S::Brackets => Box::new(BracketsStrategy),
+        S::Segmented => Box::new(SegmentedStrategy),
+        S::Scatter => Box::new(ScatterStrategy),
         S::Image => Box::new(ImageStrategy),
     }
 }
@@ -302,6 +408,12 @@ pub struct Geometry {
 
 impl Geometry {
     pub fn build(c: &Crosshair) -> Self {
+        Self::build_expanded(c, 0.0)
+    }
+
+    /// Como [`Geometry::build`], com a mira afastada do centro em
+    /// `expansion` pixels reais (já com a escala; ver [`crate::pulse`]).
+    pub fn build_expanded(c: &Crosshair, expansion: f32) -> Self {
         let strategy = strategy_for(c.style);
         let rotation_deg = (c.rotation + strategy.base_rotation()).rem_euclid(360.0);
         let axis_aligned = rotation_deg % 90.0 == 0.0;
@@ -309,7 +421,10 @@ impl Geometry {
         // Só estilos feitos de retângulos têm medidas forçadas para a grade.
         let rect_based = matches!(
             c.style,
-            CrosshairStyle::Cross | CrosshairStyle::T | CrosshairStyle::Dot
+            CrosshairStyle::Cross
+                | CrosshairStyle::T
+                | CrosshairStyle::Dot
+                | CrosshairStyle::Scatter
         );
         let snap = pixel_aligned && rect_based;
 
@@ -317,7 +432,8 @@ impl Geometry {
             Dimensions::snapped(c)
         } else {
             Dimensions::from(c)
-        };
+        }
+        .expanded(expansion);
         let mut shapes = strategy.shapes(&d);
 
         if c.center_dot && c.style.uses(crate::Param::CenterDot) {
@@ -326,7 +442,7 @@ impl Geometry {
 
         // Largura que define onde fica o centro: a do ponto no estilo
         // `Dot` (que não usa espessura), a do traço nos demais.
-        let width = if c.style == CrosshairStyle::Dot {
+        let width = if matches!(c.style, CrosshairStyle::Dot | CrosshairStyle::Scatter) {
             d.dot
         } else {
             d.thickness
@@ -357,7 +473,7 @@ impl Geometry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Crosshair;
+    use crate::{limits, Crosshair};
 
     #[test]
     fn classic_cross_has_four_arms() {
@@ -482,6 +598,277 @@ mod tests {
         })
         .extent;
         assert!(big > small * 2.0);
+    }
+
+    fn polyline_points(g: &Geometry) -> Vec<Point> {
+        g.shapes
+            .iter()
+            .filter_map(|s| match s {
+                Shape::Polyline { points, .. } => Some(points.clone()),
+                _ => None,
+            })
+            .flatten()
+            .collect()
+    }
+
+    fn has_point(points: &[Point], x: f32, y: f32) -> bool {
+        points
+            .iter()
+            .any(|p| (p.x - x).abs() < 1e-3 && (p.y - y).abs() < 1e-3)
+    }
+
+    fn segmented(count: u32, gap: f32) -> Crosshair {
+        Crosshair {
+            style: CrosshairStyle::Segmented,
+            count,
+            segment_gap: gap,
+            radius: 12.0,
+            thickness: 2.0,
+            center_dot: false,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn segmented_makes_one_arc_per_count() {
+        for n in *limits::COUNT.start()..=*limits::COUNT.end() {
+            let g = Geometry::build(&segmented(n, 20.0));
+            assert_eq!(g.shapes.len(), n as usize);
+            assert!(g.extent.is_finite() && g.extent > 12.0);
+        }
+    }
+
+    #[test]
+    fn segmented_arcs_lie_on_the_radius_and_respect_the_gap() {
+        // 4 arcos de 90°, espaço de 30°, espessura 2, raio 12.
+        let g = Geometry::build(&segmented(4, 30.0));
+        for p in polyline_points(&g) {
+            assert!(((p.x * p.x + p.y * p.y).sqrt() - 12.0).abs() < 1e-3);
+        }
+        // O espaço do topo (-90°) fica vazio: nenhum ponto perto de (0, -r).
+        let near_top = polyline_points(&g)
+            .into_iter()
+            .any(|p| p.y < 0.0 && p.x.abs() < 12.0 * (15.0_f32).to_radians().sin() - 1.0);
+        assert!(!near_top);
+        // Pontas recuadas pela folga do traço: distância angular entre
+        // arcos vizinhos (pontas incluídas) = espaço + 2 * trim.
+        let trim = (1.0_f32 / 12.0).to_degrees();
+        let first = match &g.shapes[0] {
+            Shape::Polyline { points, .. } => points.clone(),
+            _ => unreachable!(),
+        };
+        let a = |p: Point| p.y.atan2(p.x).to_degrees();
+        let start = a(first[0]);
+        let end = a(*first.last().unwrap());
+        assert!((end - start - (90.0 - 30.0 - 2.0 * trim)).abs() < 0.1);
+    }
+
+    #[test]
+    fn segmented_is_mirror_symmetric_at_any_scale() {
+        for scale in [1.0, 1.125, 2.7] {
+            for n in [2, 3, 5, 8, 12] {
+                let g = Geometry::build(&Crosshair {
+                    scale,
+                    ..segmented(n, 17.0)
+                });
+                let pts = polyline_points(&g);
+                for p in &pts {
+                    assert!(has_point(&pts, -p.x, p.y), "n={n} scale={scale}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn segmented_gap_is_limited_so_arcs_never_vanish() {
+        let g = Geometry::build(&segmented(12, 60.0));
+        assert_eq!(g.shapes.len(), 12);
+        assert!(polyline_points(&g).iter().all(|p| p.x.is_finite()));
+    }
+
+    #[test]
+    fn segmented_rotation_is_the_start_angle() {
+        let c = Crosshair {
+            rotation: 33.0,
+            ..segmented(4, 20.0)
+        };
+        assert_eq!(Geometry::build(&c).rotation_deg, 33.0);
+    }
+
+    fn scatter(count: u32, antialias: bool) -> Crosshair {
+        Crosshair {
+            style: CrosshairStyle::Scatter,
+            count,
+            radius: 8.0,
+            dot_size: 3.0,
+            antialias,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn scatter_places_count_dots_on_the_circle_first_at_top() {
+        let g = Geometry::build(&scatter(6, true));
+        assert_eq!(g.shapes.len(), 6);
+        match &g.shapes[0] {
+            Shape::DiscAt { x, y, radius } => {
+                assert!(x.abs() < 1e-4);
+                assert!((y + 8.0).abs() < 1e-4);
+                assert_eq!(*radius, 1.5);
+            }
+            other => panic!("esperava ponto, veio {other:?}"),
+        }
+        for s in &g.shapes {
+            if let Shape::DiscAt { x, y, .. } = s {
+                assert!(((x * x + y * y).sqrt() - 8.0).abs() < 1e-3);
+            }
+        }
+    }
+
+    #[test]
+    fn scatter_center_dot_adds_one_shape() {
+        let c = Crosshair {
+            center_dot: true,
+            ..scatter(4, true)
+        };
+        assert_eq!(Geometry::build(&c).shapes.len(), 5);
+    }
+
+    fn centers(g: &Geometry) -> Vec<(f32, f32)> {
+        g.shapes
+            .iter()
+            .map(|s| match s {
+                Shape::Rect { x, y, w, h } => (x + w / 2.0, y + h / 2.0),
+                Shape::DiscAt { x, y, .. } => (*x, *y),
+                other => panic!("{other:?}"),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn scatter_without_antialias_snaps_symmetrically_with_fractional_scale() {
+        for scale in [1.0, 1.125, 1.3, 2.7] {
+            for n in [2, 4, 6, 8] {
+                let c = Crosshair {
+                    scale,
+                    center_dot: true,
+                    ..scatter(n, false)
+                };
+                let g = Geometry::build(&c);
+                let pts = centers(&g);
+                // Espelho em x (sempre simétrico), com posições inteiras.
+                for &(x, y) in &pts {
+                    assert!(x.fract() == 0.0 || (x.abs() - x.abs().floor() - 0.5).abs() < 1e-6);
+                    assert!(
+                        pts.iter()
+                            .any(|&(px, py)| (px + x).abs() < 1e-4 && (py - y).abs() < 1e-4),
+                        "n={n} scale={scale}"
+                    );
+                }
+                // Todos os pontos têm o mesmo tamanho inteiro.
+                let sizes: Vec<_> = g
+                    .shapes
+                    .iter()
+                    .map(|s| match s {
+                        Shape::Rect { w, h, .. } => (*w, *h),
+                        _ => unreachable!(),
+                    })
+                    .collect();
+                assert!(sizes
+                    .iter()
+                    .all(|&(w, h)| w == h && w.fract() == 0.0 && w == sizes[0].0));
+                // Borda de cada ponto na grade (considerando o deslocamento de meio pixel).
+                for s in &g.shapes {
+                    if let Shape::Rect { x, y, .. } = s {
+                        assert_eq!((x + g.pixel_snap).fract(), 0.0);
+                        assert_eq!((y + g.pixel_snap).fract(), 0.0);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn scatter_odd_dot_size_snaps_to_pixel_center() {
+        let g = Geometry::build(&scatter(4, false));
+        assert_eq!(g.pixel_snap, 0.5);
+        let g = Geometry::build(&Crosshair {
+            dot_size: 4.0,
+            ..scatter(4, false)
+        });
+        assert_eq!(g.pixel_snap, 0.0);
+    }
+
+    #[test]
+    fn expansion_moves_arms_and_radius_outward() {
+        let base = Geometry::build(&Crosshair::default());
+        let out = Geometry::build_expanded(&Crosshair::default(), 2.0);
+        match (&base.shapes[0], &out.shapes[0]) {
+            (Shape::Rect { x: a, .. }, Shape::Rect { x: b, .. }) => assert_eq!(b - a, 2.0),
+            _ => unreachable!(),
+        }
+        let ring = Crosshair {
+            style: CrosshairStyle::Circle,
+            ..Default::default()
+        };
+        assert_eq!(
+            Geometry::build_expanded(&ring, 2.5).shapes[0],
+            Shape::Ring { radius: 12.5 }
+        );
+        assert!(out.extent > base.extent);
+    }
+
+    #[test]
+    fn expansion_zero_or_invalid_changes_nothing() {
+        let c = Crosshair::default();
+        let base = Geometry::build(&c);
+        assert_eq!(Geometry::build_expanded(&c, 0.0), base);
+        assert_eq!(Geometry::build_expanded(&c, f32::NAN), base);
+    }
+
+    #[test]
+    fn expansion_without_antialias_keeps_the_cross_symmetric() {
+        let c = Crosshair {
+            scale: 1.125,
+            antialias: false,
+            ..Default::default()
+        };
+        for e in [0.4, 0.5, 1.3, 2.6] {
+            let g = Geometry::build_expanded(&c, e);
+            let (r, l) = match (&g.shapes[0], &g.shapes[1]) {
+                (Shape::Rect { x: r, w, .. }, Shape::Rect { x: l, w: w2, .. }) => {
+                    assert_eq!(w, w2);
+                    (*r, *l + *w2)
+                }
+                _ => unreachable!(),
+            };
+            assert_eq!(r, -l, "e={e}");
+            assert_eq!(r.fract(), 0.0);
+        }
+    }
+
+    #[test]
+    fn every_new_style_survives_expansion_and_extremes() {
+        use crate::pulse::Pulse;
+        for style in [CrosshairStyle::Segmented, CrosshairStyle::Scatter] {
+            for antialias in [false, true] {
+                let c = Crosshair {
+                    style,
+                    antialias,
+                    count: 12,
+                    radius: 2.0,
+                    scale: 0.25,
+                    center_dot: true,
+                    pulse: Pulse {
+                        enabled: true,
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                }
+                .sanitized();
+                assert!(Geometry::build_expanded(&c, 20.0).extent.is_finite());
+            }
+        }
     }
 
     #[test]

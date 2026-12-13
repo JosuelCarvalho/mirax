@@ -10,11 +10,11 @@ pub mod use_cases;
 
 pub use error::{AppError, AppResult};
 pub use ports::{
-    Autostart, Clock, CrosshairRenderer, DecodedImage, EditorLauncher, GlobalHotkeys,
-    HotkeyAvailability, HotkeyReport, HotkeyReportRepository, ImageLoader, InputActivitySource,
-    InputAvailability, InstallOutcome, LinkOpener, OverlayProcess, PortError, PresetRepository,
-    ReleaseSource, RenderedImage, ScreenshotFinder, ShareCodec, StateRepository, UpdateInstaller,
-    UpdatePrefs, UpdatePrefsRepository,
+    AnimationClock, Autostart, Clock, CrosshairRenderer, DecodedImage, EditorLauncher,
+    GlobalHotkeys, HotkeyAvailability, HotkeyReport, HotkeyReportRepository, ImageLoader,
+    InputActivitySource, InputAvailability, InstallOutcome, LinkOpener, MonotonicClock,
+    OverlayProcess, PortError, PresetRepository, ReleaseSource, RenderedImage, ScreenshotFinder,
+    ShareCodec, StateRepository, UpdateInstaller, UpdatePrefs, UpdatePrefsRepository,
 };
 pub use use_cases::{
     check_for_updates::{CheckForUpdates, CHECK_INTERVAL_SECS},

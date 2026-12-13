@@ -77,6 +77,16 @@ impl RenderedImage {
 /// Rasteriza a mira. O centro da imagem é o centro da tela.
 pub trait CrosshairRenderer: Send + Sync {
     fn render(&self, crosshair: &Crosshair) -> RenderedImage;
+
+    /// Como [`CrosshairRenderer::render`], com a mira afastada do centro em
+    /// `expansion_px` pixels reais (pulso, mira dinâmica...). O tamanho da
+    /// imagem não depende do quadro: cobre a expansão máxima do pulso, para
+    /// a superfície do overlay não mudar de tamanho a cada quadro.
+    /// Implementações sem suporte ignoram a expansão.
+    fn render_expanded(&self, crosshair: &Crosshair, expansion_px: f32) -> RenderedImage {
+        let _ = expansion_px;
+        self.render(crosshair)
+    }
 }
 
 // --- Atualizações -----------------------------------------------------------
@@ -144,6 +154,33 @@ pub trait LinkOpener: Send + Sync {
 pub trait Clock: Send + Sync {
     /// Agora, em segundos Unix.
     fn now(&self) -> u64;
+}
+
+/// Relógio monotônico das animações (injetável nos testes): tempo decorrido
+/// desde o início da animação.
+pub trait AnimationClock: Send + Sync {
+    fn elapsed(&self) -> std::time::Duration;
+}
+
+/// Relógio real, a partir do momento da criação.
+pub struct MonotonicClock(std::time::Instant);
+
+impl MonotonicClock {
+    pub fn new() -> Self {
+        Self(std::time::Instant::now())
+    }
+}
+
+impl Default for MonotonicClock {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl AnimationClock for MonotonicClock {
+    fn elapsed(&self) -> std::time::Duration {
+        self.0.elapsed()
+    }
 }
 
 // --- Fundos da prévia -------------------------------------------------------

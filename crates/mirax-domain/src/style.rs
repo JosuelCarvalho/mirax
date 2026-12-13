@@ -11,6 +11,10 @@ pub enum CrosshairStyle {
     Square,
     Diamond,
     Brackets,
+    /// Anel dividido em arcos com espaço angular entre eles.
+    Segmented,
+    /// Pontos distribuídos em círculo em volta do centro.
+    Scatter,
     Image,
 }
 
@@ -23,6 +27,12 @@ pub enum Param {
     Gap,
     Radius,
     Arms,
+    /// Quantidade de arcos / pontos.
+    Count,
+    /// Espaço angular entre os arcos.
+    SegmentGap,
+    /// Efeito de pulso (respiração).
+    Pulse,
     CenterDot,
     DotSize,
     Outline,
@@ -31,7 +41,7 @@ pub enum Param {
 }
 
 impl CrosshairStyle {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 13] = [
         Self::Cross,
         Self::T,
         Self::X,
@@ -42,6 +52,8 @@ impl CrosshairStyle {
         Self::Square,
         Self::Diamond,
         Self::Brackets,
+        Self::Segmented,
+        Self::Scatter,
         Self::Image,
     ];
 
@@ -58,6 +70,8 @@ impl CrosshairStyle {
             Self::Square => "square",
             Self::Diamond => "diamond",
             Self::Brackets => "brackets",
+            Self::Segmented => "segmented",
+            Self::Scatter => "scatter",
             Self::Image => "image",
         }
     }
@@ -79,6 +93,8 @@ impl CrosshairStyle {
             Self::Square => "Quadrado",
             Self::Diamond => "Losango",
             Self::Brackets => "Colchetes",
+            Self::Segmented => "Círculo segmentado",
+            Self::Scatter => "Pontos de dispersão",
             Self::Image => "Imagem (PNG)",
         }
     }
@@ -88,16 +104,26 @@ impl CrosshairStyle {
         use CrosshairStyle as S;
         use Param as P;
         match param {
-            P::Thickness | P::CenterDot => !matches!(self, S::Dot | S::Image),
+            P::Thickness => !matches!(self, S::Dot | S::Scatter | S::Image),
+            P::CenterDot => !matches!(self, S::Dot | S::Image),
             P::Outline | P::Color => !matches!(self, S::Image),
             P::Length => matches!(self, S::Cross | S::T | S::X | S::Chevron | S::Brackets),
             P::Gap => matches!(self, S::Cross | S::T | S::X | S::Chevron),
             P::Radius => matches!(
                 self,
-                S::Circle | S::Triangle | S::Square | S::Diamond | S::Brackets
+                S::Circle
+                    | S::Triangle
+                    | S::Square
+                    | S::Diamond
+                    | S::Brackets
+                    | S::Segmented
+                    | S::Scatter
             ),
+            P::Count => matches!(self, S::Segmented | S::Scatter),
+            P::SegmentGap => matches!(self, S::Segmented),
+            P::Pulse => !matches!(self, S::Dot | S::Image),
             P::Arms => matches!(self, S::Cross | S::X),
-            P::DotSize => matches!(self, S::Dot),
+            P::DotSize => matches!(self, S::Dot | S::Scatter),
             P::Image => matches!(self, S::Image),
         }
     }
@@ -119,6 +145,16 @@ mod tests {
         assert!(CrosshairStyle::Dot.uses(Param::Color));
         assert!(CrosshairStyle::Dot.uses(Param::Outline));
         assert!(!CrosshairStyle::Dot.uses(Param::Thickness));
+    }
+
+    #[test]
+    fn new_styles_use_their_own_params() {
+        use CrosshairStyle as S;
+        assert!(S::Segmented.uses(Param::Count) && S::Segmented.uses(Param::SegmentGap));
+        assert!(S::Scatter.uses(Param::Count) && !S::Scatter.uses(Param::SegmentGap));
+        assert!(S::Scatter.uses(Param::DotSize) && !S::Scatter.uses(Param::Thickness));
+        assert!(S::Segmented.uses(Param::Pulse) && !S::Dot.uses(Param::Pulse));
+        assert!(!S::Cross.uses(Param::Count));
     }
 
     #[test]

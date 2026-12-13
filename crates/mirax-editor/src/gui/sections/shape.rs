@@ -37,7 +37,8 @@ pub fn ui(ui: &mut Ui, c: &mut Crosshair, thumbs: &mut Thumbnails) {
     let uses_shape = [Param::Thickness, Param::Length, Param::Gap, Param::Radius]
         .into_iter()
         .any(|p| c.uses(p))
-        || c.style == CrosshairStyle::Dot;
+        || c.style.uses(Param::Count)
+        || c.style.uses(Param::DotSize);
     if uses_shape {
         widgets::group(
             ui,
@@ -72,9 +73,28 @@ pub fn ui(ui: &mut Ui, c: &mut Crosshair, thumbs: &mut Thumbnails) {
                         SliderSpec::px(limits::RADIUS, d.radius),
                     );
                 }
-                if c.style == CrosshairStyle::Dot {
+                if c.style.uses(Param::Count) {
+                    let label = if c.style == CrosshairStyle::Segmented {
+                        "Arcos"
+                    } else {
+                        "Pontos"
+                    };
+                    card.slider_count(label, &mut c.count, limits::COUNT, d.count);
+                }
+                if c.style.uses(Param::SegmentGap) {
                     card.slider(
-                        "Tamanho",
+                        "Espaço entre arcos",
+                        &mut c.segment_gap,
+                        SliderSpec::degrees(limits::SEGMENT_GAP, d.segment_gap),
+                    );
+                }
+                if c.style.uses(Param::DotSize) {
+                    card.slider(
+                        if c.style == CrosshairStyle::Dot {
+                            "Tamanho"
+                        } else {
+                            "Tamanho dos pontos"
+                        },
                         &mut c.dot_size,
                         SliderSpec::px(limits::DOT_SIZE, d.dot_size),
                     );
@@ -90,18 +110,52 @@ pub fn ui(ui: &mut Ui, c: &mut Crosshair, thumbs: &mut Thumbnails) {
         |card| {
             if c.style.uses(Param::CenterDot) {
                 card.toggle("Ponto central", &mut c.center_dot);
-                let enabled = c.center_dot;
-                card.slider_if(
-                    enabled,
-                    "Tamanho do ponto",
-                    &mut c.dot_size,
-                    SliderSpec::px(limits::DOT_SIZE, d.dot_size),
-                );
+                // Em "Pontos de dispersão" o tamanho já está em "Forma"
+                // (e vale também para o ponto central).
+                if !c.style.uses(Param::DotSize) {
+                    let enabled = c.center_dot;
+                    card.slider_if(
+                        enabled,
+                        "Tamanho do ponto",
+                        &mut c.dot_size,
+                        SliderSpec::px(limits::DOT_SIZE, d.dot_size),
+                    );
+                }
             }
             if c.uses(Param::Arms) {
                 card.row("Braços", |ui| arms_chips(ui, c));
             }
             card.toggle("Bordas suaves", &mut c.antialias);
+        },
+    );
+
+    if c.style.uses(Param::Pulse) {
+        pulse_group(ui, c);
+    }
+}
+
+/// Efeito de "respiração": a mira se afasta do centro e volta, em ciclo.
+fn pulse_group(ui: &mut Ui, c: &mut Crosshair) {
+    let d = Crosshair::default().pulse;
+    widgets::group(
+        ui,
+        "Pulso",
+        Some("A mira expande e contrai sozinha, em ciclo, mesmo parada. Diferente da mira dinâmica, que reage ao tiro e ao andar. A prévia mostra ao vivo."),
+        |card| {
+            card.toggle("Pulso", &mut c.pulse.enabled);
+            let on = c.pulse.enabled;
+            card.slider_if(
+                on,
+                "Período",
+                &mut c.pulse.period,
+                SliderSpec::seconds(limits::PULSE_PERIOD, d.period),
+            );
+            card.slider_if(
+                on,
+                "Amplitude",
+                &mut c.pulse.amplitude,
+                SliderSpec::px(limits::PULSE_AMPLITUDE, d.amplitude),
+            );
         },
     );
 }
@@ -190,6 +244,8 @@ fn short_label(style: CrosshairStyle) -> &'static str {
         CrosshairStyle::Cross => "Cruz",
         CrosshairStyle::Chevron => "Chevron",
         CrosshairStyle::Image => "Imagem",
+        CrosshairStyle::Segmented => "Segmentado",
+        CrosshairStyle::Scatter => "Pontos",
         other => other.label(),
     }
 }

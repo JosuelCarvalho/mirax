@@ -184,6 +184,33 @@ impl Card<'_> {
         })
     }
 
+    /// Slider de quantidade (inteiro sem unidade).
+    pub fn slider_count(
+        &mut self,
+        label: &str,
+        value: &mut u32,
+        range: RangeInclusive<u32>,
+        default: u32,
+    ) -> bool {
+        self.begin_row();
+        row(self.ui, label, |ui| {
+            let mut changed = false;
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if reset_button(ui, *value != default) {
+                    *value = default;
+                    changed = true;
+                }
+                ui.spacing_mut().interact_size.x = VALUE_WIDTH;
+                ui.spacing_mut().slider_width =
+                    (ui.available_width() - VALUE_WIDTH - theme::GRID).max(60.0);
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    changed |= ui.add(egui::Slider::new(value, range)).changed();
+                });
+            });
+            changed
+        })
+    }
+
     /// Interruptor com rótulo.
     pub fn toggle(&mut self, label: &str, value: &mut bool) -> bool {
         self.begin_row();
@@ -237,6 +264,7 @@ pub fn row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
 pub enum Unit {
     Px,
     Degrees,
+    Seconds,
     /// O valor 0–1 é exibido como 0–100 %.
     Percent,
     Times,
@@ -268,6 +296,16 @@ impl SliderSpec {
             unit: Unit::Degrees,
             step: 1.0,
             decimals: 0,
+            default,
+        }
+    }
+
+    pub fn seconds(range: RangeInclusive<f32>, default: f32) -> Self {
+        Self {
+            range,
+            unit: Unit::Seconds,
+            step: 0.1,
+            decimals: 1,
             default,
         }
     }
@@ -309,6 +347,7 @@ fn slider_with_reset(ui: &mut Ui, value: &mut f32, spec: SliderSpec) -> bool {
             slider = match spec.unit {
                 Unit::Px => slider.fixed_decimals(decimals).suffix(" px"),
                 Unit::Degrees => slider.fixed_decimals(decimals).suffix("°"),
+                Unit::Seconds => slider.fixed_decimals(decimals).suffix(" s"),
                 Unit::Times => slider.fixed_decimals(decimals).suffix("×"),
                 Unit::Percent => slider
                     .custom_formatter(|v, _| format!("{:.0}", v * 100.0))

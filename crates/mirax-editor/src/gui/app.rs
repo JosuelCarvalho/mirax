@@ -4,7 +4,7 @@
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, RichText};
-use mirax_domain::{AppState, Crosshair};
+use mirax_domain::{AppState, Crosshair, Param};
 
 use super::{
     brand,
@@ -343,9 +343,15 @@ impl EditorApp {
             .inner_margin(egui::Margin::same(20.0));
         egui::CentralPanel::default().frame(frame).show(ctx, |ui| {
             // Simulação da mira dinâmica (só enquanto há atividade simulada).
+            // Soma-se ao pulso dentro da prévia (um único caminho de render).
             let extra = self.dynamic.tick(ctx, &self.state.dynamic);
-            let crosshair = self.state.dynamic.apply(&self.state.crosshair, extra);
-            self.preview.ui(ui, &crosshair, self.state.overlay.visible);
+            let extra = if self.state.crosshair.style.uses(Param::Gap) {
+                extra
+            } else {
+                0.0
+            };
+            self.preview
+                .ui(ui, &self.state.crosshair, extra, self.state.overlay.visible);
         });
     }
 
