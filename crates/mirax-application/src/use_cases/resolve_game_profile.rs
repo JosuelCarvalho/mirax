@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use mirax_domain::{builtin_presets, ActiveWindow, AppState, Crosshair};
 
-use crate::ports::{ActiveWindowSource, PresetRepository};
+use crate::ports::{ActiveWindowSource, ActiveWindowSupport, PresetRepository};
 
 /// Qual mira deve aparecer agora e por quê.
 #[derive(Debug, Clone, PartialEq)]
@@ -31,6 +31,11 @@ impl ResolveGameProfile {
     /// anterior para só chamar [`Self::resolve`] quando algo mudou.
     pub fn active_window(&self) -> Option<ActiveWindow> {
         self.windows.active()
+    }
+
+    /// O sistema informa a janela em foco? (leitura barata)
+    pub fn window_support(&self) -> ActiveWindowSupport {
+        self.windows.support()
     }
 
     pub fn resolve(&self, state: &AppState, window: Option<&ActiveWindow>) -> ProfileResolution {

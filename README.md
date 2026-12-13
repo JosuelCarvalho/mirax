@@ -352,6 +352,15 @@ mira crescer ao atirar e ao andar e voltar suavemente. Você ajusta a
 intensidade (px) e o tempo de retorno, e pode **simular o efeito na prévia**
 com os botões "Tiro" e "Andar", sem permissão nenhuma.
 
+Por padrão a mira só reage **quando você está no jogo** ("Só reagir quando eu
+estiver no jogo"): se a janela em foco for o próprio Mirax (inclusive o editor)
+ou, com os perfis por jogo ligados e com regras, uma janela que não case com
+nenhuma regra, cliques e teclas são ignorados e a mira decai até parar. Sem
+perfis, qualquer janela que não seja do Mirax conta. Onde o sistema não informa
+a janela em foco (ex.: GNOME e KDE no Wayland) a mira reage sempre, e o editor
+avisa. Desligando a opção, a leitura volta a valer para qualquer janela. A
+simulação da prévia não depende disso.
+
 Para o overlay reagir ao jogo de verdade, no Linux ele precisa saber só duas
 coisas: "botão esquerdo do mouse pressionado?" e "alguma tecla W/A/S/D
 pressionada?". No Wayland isso só é possível lendo os dispositivos de entrada

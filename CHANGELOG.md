@@ -8,6 +8,13 @@ e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
 ### Adicionado
 
+- **Mira dinâmica só no jogo**: nova opção "Só reagir quando eu estiver no
+  jogo" (ligada por padrão). A entrada global só move a mira quando a janela em
+  foco não é do Mirax (nem o editor) e, havendo perfis por jogo com regras,
+  casa com uma delas; em outra janela a mira decai até parar e o agendamento
+  volta ao ritmo ocioso. Sem detecção da janela em foco a mira reage sempre, e
+  o editor avisa. `state.json` antigo, sem o campo, passa a valer ligado.
+
 - **Importar o código de mira do CS2**: o campo "Importar" da seção Partilhar
   (e `mirax import`) agora aceita o código do jogo (`CS…`, e o formato antigo
   `CSGO-…`), além de `MRX1-…`. A mira é convertida para 1080p como na aba CS2

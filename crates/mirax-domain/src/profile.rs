@@ -20,6 +20,11 @@ impl ActiveWindow {
             title: title.into(),
         }
     }
+
+    /// É uma janela do próprio Mirax (editor ou overlay)?
+    pub fn is_mirax(&self) -> bool {
+        matches!(normalize(&self.id).as_str(), "mirax" | "mirax-overlay")
+    }
 }
 
 /// Uma regra: se o programa em foco casa com `pattern`, usa o preset `preset`.

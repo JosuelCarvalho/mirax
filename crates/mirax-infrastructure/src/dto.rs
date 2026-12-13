@@ -201,6 +201,8 @@ pub struct DynamicDto {
     pub enabled: bool,
     pub intensity: f32,
     pub return_ms: u32,
+    /// Ausente em state.json antigo: vale o padrão (ligado).
+    pub only_in_game: bool,
 }
 
 impl Default for DynamicDto {
@@ -215,6 +217,7 @@ impl From<DynamicCrosshair> for DynamicDto {
             enabled: d.enabled,
             intensity: d.intensity,
             return_ms: d.return_ms,
+            only_in_game: d.only_in_game,
         }
     }
 }
@@ -252,6 +255,7 @@ impl From<DynamicDto> for DynamicCrosshair {
             enabled: d.enabled,
             intensity: d.intensity,
             return_ms: d.return_ms,
+            only_in_game: d.only_in_game,
         }
         .sanitized()
     }
