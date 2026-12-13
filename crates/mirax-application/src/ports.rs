@@ -42,6 +42,9 @@ pub trait OverlayProcess: Send + Sync {
     fn is_running(&self) -> bool;
     fn start(&self) -> Result<(), PortError>;
     fn stop(&self) -> Result<(), PortError>;
+    /// Remove restos de um overlay que não está mais vivo (PID e relatório
+    /// de atalhos velhos). Só é chamado com o overlay parado.
+    fn cleanup_stale(&self) {}
 }
 
 /// Iniciar o overlay junto com a sessão.

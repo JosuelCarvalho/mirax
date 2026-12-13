@@ -144,8 +144,8 @@ fn parse_args(args: &[String]) -> Result<Command, String> {
             2 => Ok(Command::Import(args[1].clone())),
             _ => Err(format!("argumento inesperado: '{}'", args[2])),
         },
-        "-h" | "--help" | "help" => Ok(Command::Help),
-        "-V" | "--version" => Ok(Command::Version),
+        "-h" | "--help" | "help" => expect_no_more(Command::Help),
+        "-V" | "--version" => expect_no_more(Command::Version),
         other => Err(format!(
             "comando desconhecido: '{other}'. Use `mirax --help` para ver os comandos."
         )),
@@ -211,8 +211,16 @@ fn run_cli(services: &Services, command: Command) -> Result<(), AppError> {
             println!("Overlay em execução");
         }
         Command::Stop => {
+            let was_running = services.overlay.is_running();
             services.overlay.stop()?;
-            println!("Overlay encerrado");
+            println!(
+                "{}",
+                if was_running {
+                    "Overlay encerrado"
+                } else {
+                    "Nenhum overlay em execução"
+                }
+            );
         }
         Command::Code => {
             let state = services.edit.current()?;
@@ -360,5 +368,9 @@ mod tests {
         assert!(parse_args(&args(&["import"])).is_err());
         assert!(parse_args(&args(&["toggle", "x"])).is_err());
         assert!(parse_args(&args(&["voar"])).is_err());
+        assert!(parse_args(&args(&["-V", "x"])).is_err());
+        assert!(parse_args(&args(&["--version", "x"])).is_err());
+        assert!(parse_args(&args(&["--help", "x"])).is_err());
+        assert_eq!(parse_args(&args(&["-V"])), Ok(Command::Version));
     }
 }

@@ -22,7 +22,13 @@ impl StateRepository for JsonStateRepository {
         match std::fs::read(&self.path) {
             Ok(bytes) => serde_json::from_slice::<StateDto>(&bytes)
                 .map(AppState::from)
-                .map_err(|e| PortError::Format(e.to_string())),
+                .map_err(|e| {
+                    PortError::Format(format!(
+                        "{} está corrompido ({e}). Renomeie ou apague o arquivo \
+                         para recomeçar; ele não foi alterado.",
+                        self.path.display()
+                    ))
+                }),
             Err(e) if e.kind() == ErrorKind::NotFound => Ok(AppState::default()),
             Err(e) => Err(PortError::Io(e.to_string())),
         }
@@ -79,6 +85,19 @@ mod tests {
         let loaded = JsonStateRepository::new(path).load().unwrap();
         assert_eq!(loaded.crosshair.count, 4);
         assert!(!loaded.crosshair.pulse.enabled);
+    }
+
+    #[test]
+    fn corrupt_file_error_names_path_and_next_step() {
+        let path = temp_file("corrompido");
+        std::fs::write(&path, "{ nao e json").unwrap();
+        let msg = JsonStateRepository::new(path.clone())
+            .load()
+            .unwrap_err()
+            .to_string();
+        assert!(msg.contains(&path.display().to_string()), "{msg}");
+        assert!(msg.contains("Renomeie ou apague"), "{msg}");
+        assert_eq!(std::fs::read(&path).unwrap(), b"{ nao e json");
     }
 
     #[test]

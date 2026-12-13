@@ -1,6 +1,6 @@
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use mirax_application::{PortError, ShareCodec};
-use mirax_domain::{decode_cs2_share_code, Crosshair, CrosshairStyle};
+use mirax_domain::{decode_cs2_share_code, Crosshair, CrosshairStyle, Rgb};
 
 use crate::dto::CrosshairDto;
 
@@ -65,8 +65,28 @@ impl ShareCodec for Base64ShareCodec {
         let bytes = URL_SAFE_NO_PAD
             .decode(payload)
             .map_err(|_| PortError::Format("código corrompido".into()))?;
-        let dto: CrosshairDto =
-            serde_json::from_slice(&bytes).map_err(|e| PortError::Format(e.to_string()))?;
+        let value: serde_json::Value = serde_json::from_slice(&bytes)
+            .map_err(|_| PortError::Format("código corrompido: confira se copiou tudo".into()))?;
+        // `#[serde(default)]` aceitaria `[]` ou `null` como "mira padrão".
+        let Some(object) = value.as_object() else {
+            return Err(PortError::Format(
+                "código inválido: o conteúdo não é uma mira".into(),
+            ));
+        };
+        // Código vindo de fora: cor ilegível é recusada (no state.json do
+        // próprio usuário o DTO continua tolerante).
+        let bad_color = |v: Option<&serde_json::Value>| {
+            v.is_some_and(|v| v.as_str().is_none_or(|s| Rgb::from_hex(s).is_none()))
+        };
+        if bad_color(object.get("color"))
+            || bad_color(object.get("outline").and_then(|o| o.get("color")))
+        {
+            return Err(PortError::Format(
+                "cor inválida: use o formato #rrggbb".into(),
+            ));
+        }
+        let dto: CrosshairDto = serde_json::from_value(value)
+            .map_err(|e| PortError::Format(format!("código inválido: {e}")))?;
         Ok(dto.into())
     }
 }
@@ -75,6 +95,53 @@ impl ShareCodec for Base64ShareCodec {
 mod tests {
     use super::*;
     use mirax_domain::Pulse;
+
+    fn code_for(prefix: &str, json: &str) -> String {
+        format!("{prefix}{}", URL_SAFE_NO_PAD.encode(json))
+    }
+
+    #[test]
+    fn rejects_non_object_json() {
+        for json in ["[]", "null", "42", "\"texto\"", "true", "[1,2]"] {
+            let err = Base64ShareCodec
+                .decode(&code_for("MRX2-", json))
+                .unwrap_err()
+                .to_string();
+            assert!(err.contains("código inválido"), "{json}: {err}");
+        }
+    }
+
+    #[test]
+    fn rejects_garbled_json_and_bad_base64_clearly() {
+        let err = Base64ShareCodec
+            .decode(&code_for("RET1-", "{oops"))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("código corrompido"), "{err}");
+        let err = Base64ShareCodec.decode("RET1-abc").unwrap_err().to_string();
+        assert!(err.contains("corrompido"), "{err}");
+    }
+
+    #[test]
+    fn rejects_invalid_colors_but_keeps_missing_ones_default() {
+        for json in [
+            r#"{"color":"zzz"}"#,
+            r##"{"color":"#12345"}"##,
+            r#"{"color":7}"#,
+            r#"{"outline":{"color":"nope"}}"#,
+        ] {
+            let err = Base64ShareCodec
+                .decode(&code_for("MRX1-", json))
+                .unwrap_err()
+                .to_string();
+            assert!(err.contains("cor inválida"), "{json}: {err}");
+        }
+        let ok = Base64ShareCodec
+            .decode(&code_for("MRX1-", r##"{"color":"#ff0000"}"##))
+            .unwrap();
+        assert_eq!(ok.color, Rgb::RED);
+        assert!(Base64ShareCodec.decode(&code_for("MRX1-", "{}")).is_ok());
+    }
 
     #[test]
     fn roundtrip() {

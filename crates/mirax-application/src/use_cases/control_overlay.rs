@@ -31,6 +31,8 @@ impl ControlOverlay {
     pub fn stop(&self) -> AppResult<()> {
         if self.process.is_running() {
             self.process.stop()?;
+        } else {
+            self.process.cleanup_stale();
         }
         Ok(())
     }
@@ -78,6 +80,9 @@ mod tests {
             *self.running.lock().unwrap() = false;
             Ok(())
         }
+        fn cleanup_stale(&self) {
+            self.log.lock().unwrap().push("cleanup");
+        }
     }
 
     struct NoAutostart;
@@ -96,9 +101,20 @@ mod tests {
         let p = Arc::new(FakeProcess::default());
         let uc = ControlOverlay::new(p.clone(), Arc::new(NoAutostart));
         uc.restart().unwrap();
-        assert_eq!(*p.log.lock().unwrap(), ["start"]);
+        assert_eq!(*p.log.lock().unwrap(), ["cleanup", "start"]);
         uc.restart().unwrap();
-        assert_eq!(*p.log.lock().unwrap(), ["start", "stop", "start"]);
+        assert_eq!(
+            *p.log.lock().unwrap(),
+            ["cleanup", "start", "stop", "start"]
+        );
         assert!(uc.is_running());
+    }
+
+    #[test]
+    fn stop_without_overlay_cleans_stale_files() {
+        let p = Arc::new(FakeProcess::default());
+        let uc = ControlOverlay::new(p.clone(), Arc::new(NoAutostart));
+        uc.stop().unwrap();
+        assert_eq!(*p.log.lock().unwrap(), ["cleanup"]);
     }
 }

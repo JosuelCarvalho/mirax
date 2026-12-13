@@ -95,6 +95,19 @@ e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
   Mirax recusam `MRX2-` com uma mensagem clara; o `state.json` antigo segue
   válido (campos novos assumem o padrão).
 
+### Corrigido
+
+- Importação: códigos cujo conteúdo não é um objeto (`[]`, `null`, números,
+  texto) e códigos com cor ilegível (`"color":"zzz"`) agora são recusados com
+  "código inválido" / "cor inválida", em vez de virarem a mira padrão sem
+  aviso. O `state.json` continua tolerante.
+- CLI: `import` com código truncado diz "código corrompido: confira se copiou
+  tudo" (antes, o erro cru do JSON). `state.json` corrompido informa o caminho
+  do arquivo e como recomeçar (renomear ou apagar; ele não é alterado).
+  `mirax stop` sem overlay avisa "Nenhum overlay em execução" e limpa o PID e
+  o `mirax-hotkeys.json` velhos. `mirax -V x` (e `--help x`) é erro de uso.
+
+
 ## [0.1.4] - 2026-12-09
 
 ### Adicionado

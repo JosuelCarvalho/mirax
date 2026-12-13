@@ -76,6 +76,14 @@ impl OverlayProcess for PidFileOverlayProcess {
         Ok(())
     }
 
+    fn cleanup_stale(&self) {
+        if read_live_pid(&self.pid_file).is_some() {
+            return;
+        }
+        let _ = std::fs::remove_file(&self.pid_file);
+        let _ = std::fs::remove_file(self.pid_file.with_file_name("mirax-hotkeys.json"));
+    }
+
     fn stop(&self) -> Result<(), PortError> {
         let Some(pid) = read_live_pid(&self.pid_file) else {
             return Ok(());
@@ -126,6 +134,17 @@ mod tests {
         let p = PidFileOverlayProcess::new(dir.join("nada.pid"), dir.join("nada"));
         assert!(!p.is_running());
         assert!(p.stop().is_ok());
+    }
+
+    #[test]
+    fn cleanup_stale_removes_dead_overlay_files() {
+        let dir = temp_dir("proc-stale");
+        let (pid, hk) = (dir.join("mirax.pid"), dir.join("mirax-hotkeys.json"));
+        std::fs::write(&pid, "999999999").unwrap();
+        std::fs::write(&hk, "{}").unwrap();
+        let p = PidFileOverlayProcess::new(pid.clone(), dir.join("nada"));
+        p.cleanup_stale();
+        assert!(!pid.exists() && !hk.exists());
     }
 
     #[test]
