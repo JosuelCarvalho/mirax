@@ -3,7 +3,10 @@
 
 use eframe::egui::{self, pos2, vec2, Align2, CursorIcon, FontId, Rect, Rounding, Sense, Ui};
 
-use super::theme;
+use super::{
+    icons::{self, Icon},
+    theme,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Section {
@@ -29,15 +32,15 @@ impl Section {
         }
     }
 
-    fn icon(self) -> &'static str {
+    fn icon(self) -> Icon {
         match self {
-            Self::Mira => "🎯",
-            Self::Cor => "🎨",
-            Self::Posicao => "📍",
-            Self::Presets => "☰",
-            Self::Cs2Pros => "🏆",
-            Self::Compartilhar => "🔗",
-            Self::Overlay => "🖵",
+            Self::Mira => Icon::Crosshair,
+            Self::Cor => Icon::Palette,
+            Self::Posicao => Icon::Position,
+            Self::Presets => Icon::Grid,
+            Self::Cs2Pros => Icon::Trophy,
+            Self::Compartilhar => Icon::Share,
+            Self::Overlay => Icon::Window,
         }
     }
 }
@@ -108,11 +111,11 @@ fn nav_row(ui: &mut Ui, section: Section, selected: bool, badge: Option<bool>) -
         text_color
     };
 
-    painter.text(
-        pos2(rect.left() + 24.0, rect.center().y),
-        Align2::CENTER_CENTER,
+    icons::paint(
+        painter,
         section.icon(),
-        FontId::proportional(16.0),
+        pos2(rect.left() + 24.0, rect.center().y),
+        18.0,
         icon_color,
     );
     let font = if selected {

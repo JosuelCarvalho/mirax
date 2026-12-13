@@ -9,7 +9,10 @@ use eframe::egui::{
     Rounding, Sense, Stroke, Ui, WidgetText,
 };
 
-use super::theme;
+use super::{
+    icons::{self, Icon},
+    theme,
+};
 
 /// Largura da coluna de rótulos dentro dos cartões.
 pub const LABEL_WIDTH: f32 = 124.0;
@@ -43,10 +46,13 @@ pub fn helper(ui: &mut Ui, text: impl Into<String>) {
     );
 }
 
-fn group_title(ui: &mut Ui, title: &str, help: Option<&str>) {
+fn group_title(ui: &mut Ui, title: &str, icon: Option<Icon>, help: Option<&str>) {
     ui.add_space(4.0);
     ui.horizontal(|ui| {
         ui.add_space(4.0);
+        if let Some(icon) = icon {
+            icons::icon(ui, icon, 16.0, theme::pal().label_3);
+        }
         ui.label(
             RichText::new(title)
                 .font(theme::medium_font(theme::Type::Footnote.size()))
@@ -107,8 +113,34 @@ pub fn group_with_help<R>(
     footnote: Option<&str>,
     add: impl FnOnce(&mut Card<'_>) -> R,
 ) -> R {
+    let head = Head {
+        title,
+        icon: None,
+        help,
+        footnote,
+    };
+    group_head(ui, head, add)
+}
+
+/// Cabeçalho de um grupo: título, ícone opcional, "?" opcional e nota.
+#[derive(Default, Clone, Copy)]
+pub struct Head<'a> {
+    pub title: &'a str,
+    pub icon: Option<Icon>,
+    pub help: Option<&'a str>,
+    pub footnote: Option<&'a str>,
+}
+
+/// Grupo com cabeçalho completo (ver [`Head`]).
+pub fn group_head<R>(ui: &mut Ui, head: Head<'_>, add: impl FnOnce(&mut Card<'_>) -> R) -> R {
+    let Head {
+        title,
+        icon,
+        help,
+        footnote,
+    } = head;
     if !title.is_empty() {
-        group_title(ui, title, help);
+        group_title(ui, title, icon, help);
     }
     let result = egui::Frame::none()
         .fill(theme::pal().card)

@@ -289,7 +289,7 @@ impl PreviewPanel {
                 let movable = matches!(self.background, Background::Scene | Background::Captures);
                 if movable
                     && ui
-                        .add_enabled(!self.view.is_default(), widgets::button("⟲ Recentralizar"))
+                        .add_enabled(!self.view.is_default(), widgets::button("Recentralizar"))
                         .on_hover_text("Volta o cenário para a posição e o tamanho iniciais.")
                         .clicked()
                 {

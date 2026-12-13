@@ -10,7 +10,13 @@ use eframe::egui::{
 };
 use mirax_domain::{cs2_pros, cs2_pros::FREE_AGENT, Crosshair, Cs2ProCrosshair, Offset};
 
-use crate::gui::{theme, thumbnails::Thumbnails, toast::Toasts, widgets};
+use crate::gui::{
+    icons::{self, Icon},
+    theme,
+    thumbnails::Thumbnails,
+    toast::Toasts,
+    widgets,
+};
 
 /// Largura mínima de um card (define quantas colunas cabem: 3 na largura
 /// padrão do painel, 2 ou 1 se estreito).
@@ -360,27 +366,22 @@ fn team_header(ui: &mut Ui, name: &str, count: usize, open: bool) -> bool {
     let hovered = response.hovered();
     let painter = ui.painter();
 
-    // Seta desenhada à mão (não depende de glifos da fonte).
-    let center = pos2(rect.left() + 5.0, rect.center().y);
     let arrow = if hovered {
         theme::pal().label
     } else {
         theme::pal().label_3
     };
-    let points = if open {
-        vec![
-            center + vec2(-3.5, -1.75),
-            center + vec2(0.0, 1.75),
-            center + vec2(3.5, -1.75),
-        ]
-    } else {
-        vec![
-            center + vec2(-1.75, -3.5),
-            center + vec2(1.75, 0.0),
-            center + vec2(-1.75, 3.5),
-        ]
-    };
-    painter.add(egui::Shape::line(points, Stroke::new(1.5_f32, arrow)));
+    icons::paint(
+        painter,
+        if open {
+            Icon::ChevronDown
+        } else {
+            Icon::ChevronRight
+        },
+        pos2(rect.left() + 8.0, rect.center().y),
+        16.0,
+        arrow,
+    );
 
     let name_galley = painter.layout_no_wrap(
         name.to_owned(),
@@ -388,7 +389,7 @@ fn team_header(ui: &mut Ui, name: &str, count: usize, open: bool) -> bool {
         theme::pal().label,
     );
     let name_pos = pos2(
-        rect.left() + 16.0,
+        rect.left() + 22.0,
         rect.center().y - name_galley.size().y / 2.0,
     );
     let mut x = name_pos.x + name_galley.size().x + 8.0;

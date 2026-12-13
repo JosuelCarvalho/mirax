@@ -14,7 +14,12 @@ use mirax_application::InstallOutcome;
 use mirax_domain::{ReleaseInfo, Version};
 
 use crate::composition::{self, Services};
-use crate::gui::{platform, theme, toast::Toasts, widgets};
+use crate::gui::{
+    icons::{self, Icon},
+    platform, theme,
+    toast::Toasts,
+    widgets,
+};
 
 const PRIVACY_NOTE: &str = "O Mirax só consulta a página pública de versões do projeto \
                             no GitHub — nenhum dado seu é enviado.";
@@ -211,7 +216,13 @@ impl UpdatesSection {
         let current = services.check_updates.current_version();
         let mut action = None;
 
-        widgets::group(ui, "Atualizações", Some(PRIVACY_NOTE), |card| {
+        let head = widgets::Head {
+            title: "Atualizações",
+            icon: Some(Icon::Clock),
+            footnote: Some(PRIVACY_NOTE),
+            ..Default::default()
+        };
+        widgets::group_head(ui, head, |card| {
             card.row("Versão instalada", |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.label(RichText::new(current.to_string()).color(theme::pal().label_2));
@@ -259,7 +270,7 @@ impl UpdatesSection {
             Phase::UpToDate => {
                 status(
                     ui,
-                    "✔",
+                    Icon::Check,
                     theme::pal().success,
                     "Você já tem a versão mais recente.",
                 );
@@ -270,7 +281,7 @@ impl UpdatesSection {
             Phase::Available(r) => {
                 status(
                     ui,
-                    "⬆",
+                    Icon::Arrow,
                     theme::pal().accent,
                     &format!("Versão {} disponível", r.version),
                 );
@@ -295,7 +306,7 @@ impl UpdatesSection {
             Phase::Installed(v) => {
                 status(
                     ui,
-                    "✔",
+                    Icon::Check,
                     theme::pal().success,
                     &format!("Pronto! O Mirax foi atualizado para a versão {v}."),
                 );
@@ -322,7 +333,7 @@ impl UpdatesSection {
             Phase::Manual(r) => {
                 status(
                     ui,
-                    "ℹ",
+                    Icon::Info,
                     theme::pal().warning,
                     &format!("Versão {} disponível", r.version),
                 );
@@ -335,7 +346,7 @@ impl UpdatesSection {
                 }
             }
             Phase::Failed { message, retry } => {
-                status(ui, "⚠", theme::pal().warning, message);
+                status(ui, Icon::Alert, theme::pal().warning, message);
                 let label = "Tentar de novo";
                 if ui.add(widgets::button(label)).clicked() {
                     action = Some(match retry {
@@ -367,10 +378,14 @@ fn busy(ui: &mut Ui, text: &str) {
     });
 }
 
-fn status(ui: &mut Ui, icon: &str, color: egui::Color32, text: &str) {
+fn status(ui: &mut Ui, icon: Icon, color: egui::Color32, text: &str) {
     ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new(icon).color(color).strong());
-        ui.label(RichText::new(text).color(theme::pal().label).strong());
+        icons::icon(ui, icon, 18.0, color);
+        ui.label(
+            RichText::new(text)
+                .font(theme::medium_font(theme::SIZE_BODY))
+                .color(theme::pal().label),
+        );
     });
 }
 

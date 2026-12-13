@@ -6,6 +6,7 @@
 
 mod app;
 mod brand;
+mod icons;
 mod overlay_status;
 mod platform;
 mod preview;
